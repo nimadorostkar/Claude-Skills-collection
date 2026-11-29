@@ -1,5 +1,6 @@
 # Contributing
 
+
 The bar for inclusion is a single question: **does the agent's output measurably improve when this skill loads?**
 
 A skill that is well written, accurate, comprehensive, and does not change what the agent does is rejected. Skills are not free — every description is loaded into context so the agent can decide whether to read the body. A skill that adds tokens and no capability makes the library worse.
