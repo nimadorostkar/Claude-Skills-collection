@@ -10,6 +10,7 @@ A skill's guidance is an interface. Changing what a skill tells an agent to do i
 
 ### Added
 
+- **A new README**, with an animated chart of every skill, in light and dark, and a browser that lists each category's skills with its install line. `scripts/build_index.py` generates both, so they cannot drift.
 - **Bundled scripts, each with tests that run in CI.**
   - `hooks`: `guard_destructive.py` blocks destructive commands, and `format_on_write.py` formats edited files.
   - `word-documents`: `replace_text.py` fills placeholders that Word has split across runs, without losing formatting.

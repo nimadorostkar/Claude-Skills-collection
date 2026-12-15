@@ -1,107 +1,47 @@
 <div align="center">
 
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+  <img src="assets/hero-light.svg" width="100%" alt="Claude Skills. A chart with one block per skill, stacked by category. Example prompts light up the skills they load.">
+</picture>
+</p>
 
-# Claude Skills
+[![Validation status](https://github.com/nimadorostkar/Claude-Skills-collection/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/nimadorostkar/Claude-Skills-collection/actions/workflows/validate.yml) [![MIT license](https://img.shields.io/github/license/nimadorostkar/Claude-Skills-collection)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/nimadorostkar/Claude-Skills-collection?style=flat)](https://github.com/nimadorostkar/Claude-Skills-collection/stargazers)
 
-**A curated library of 137 production-grade skills for Claude and other AI coding agents.**
-
-Every skill follows one structure, speaks with one voice, and earns its place by changing what the agent does.
-
-[Catalog](docs/catalog.md) · [Installation](#installation) · [Writing a skill](docs/authoring.md) · [Contributing](CONTRIBUTING.md)
+[**Install**](#install) · [**Browse the skills**](#browse-the-skills) · [**See one work**](#see-one-work) · [**Write your own**](#write-your-own) · [**FAQ**](docs/faq.md)
 
 </div>
 
----
+A skill is a short Markdown briefing that your agent loads when the task calls for it. You never invoke one. You describe the problem in your own words, and the skills whose descriptions match load themselves.
 
-## What this is
+## Install
 
-A skill is a Markdown file that an agent loads when it becomes relevant — a compact briefing that changes how the agent approaches a task. This repository contains 137 of them, spanning engineering, infrastructure, AI, documents, design, writing, and finance.
-
-They are not prompts, and they are not documentation. A skill is loaded automatically, based on its description, and it must be specific enough to change the output. If it does not, it does not belong here.
-
-```
-skills/backend/api-design/SKILL.md   →  loaded when you say "review this endpoint"
-skills/data/postgres/SKILL.md        →  loaded when you paste an EXPLAIN plan
-skills/ai/rag/SKILL.md               →  loaded when a retrieval system returns bad answers
-```
-
-## Philosophy
-
-**Specificity over breadth.** A skill that says "write clean code" changes nothing. A skill that says *"`noUncheckedIndexedAccess` is the highest-value flag most codebases are missing: it makes `arr[i]` return `T | undefined`, which is the truth"* changes the next file the agent writes.
-
-**Every skill must alter behavior.** The test for inclusion is simple: run the task without the skill, run it with the skill, and compare. If the output is the same, the skill is deleted. This is why the library is 137 skills and not 400.
-
-**Constraints, not preferences.** "Prefer composition" is advice. "An unlabelled arrow between two boxes conveys almost nothing" is a rule an agent can follow.
-
-**The mistake is the content.** The most valuable line in most of these skills is the one that names the specific way people get it wrong — the timestamp at the top of a system prompt that silently disables prompt caching, the total row read as data that doubles a sum, the `waitForTimeout` that makes an entire E2E suite flaky.
-
-**One author, one voice.** Consistent structure, consistent terminology, consistent tone. A library that reads like it was assembled from twelve sources is a library nobody trusts.
-
-## Repository structure
-
-```
-.
-├── README.md
-├── CONTRIBUTING.md
-├── CHANGELOG.md
-├── LICENSE
-├── categories/            One index per category, with a one-line summary of each skill (generated)
-├── docs/
-│   ├── catalog.md         Every skill, linked (generated)
-│   ├── authoring.md       How to write a skill that triggers and works
-│   ├── standards.md       The template and the style rules
-│   ├── installation.md    Every installation path, in detail
-│   └── faq.md
-├── examples/              Worked end-to-end sessions showing skills in use
-├── templates/
-│   └── SKILL.md           The canonical template
-├── .claude-plugin/
-│   └── marketplace.json   One Claude Code plugin per category (generated)
-├── scripts/
-│   ├── validate.py        The check that runs in CI
-│   ├── test_validate.py   Tests for that check
-│   └── build_index.py     Generates the catalog, category indexes, and marketplace
-└── skills/
-    ├── languages/         python, typescript, go, rust, java-kotlin, …
-    ├── development/       code-review, debugging, refactoring, system-design, …
-    ├── backend/           api-design, graphql, microservices, caching, …
-    ├── frontend/          react, nextjs, accessibility, web-performance, …
-    ├── mobile/            ios, react-native, flutter, mobile-release
-    ├── devops/            kubernetes, terraform, ci-cd, observability, …
-    ├── data/              postgres, database-performance, data-modeling, …
-    ├── security/          secure-coding, threat-modeling, supply-chain, …
-    ├── testing/           test-strategy, tdd, e2e-playwright, …
-    ├── ai/                prompt-engineering, rag, agent-design, …
-    ├── agent-tooling/     skill-authoring, hooks, subagents, plugins, …
-    ├── finance/           position-sizing, risk-management, backtesting, …
-    ├── documents/         word-documents, spreadsheets, pdf, diagrams, …
-    ├── design/            visual-design, theming, ui-review, …
-    ├── writing/           technical-documentation, changelog, editing, …
-    ├── productivity/      deep-research, fact-checking, meeting-notes, …
-    └── business/          competitive-analysis, product-analysis, …
-```
-
-## Installation
-
-**Claude Code, as plugins** — recommended. Each category is a plugin; install the two or three you work in:
+In Claude Code, each category is a plugin. Pick the two or three you work in:
 
 ```
 /plugin install backend --marketplace nimadorostkar/Claude-Skills-collection
 /plugin install data --marketplace nimadorostkar/Claude-Skills-collection
 ```
 
-Loading 137 skill descriptions costs context on every session, which is why there is no "install everything" plugin. Each [category index](docs/catalog.md) shows its own install line.
+Then ask for something: *"this query is slow"*, *"review this PR"*, *"our RAG system keeps hallucinating"*.
 
-**From a clone** — for one skill, or for agents other than Claude Code:
+<details>
+<summary><b>Just one skill, or an agent other than Claude Code</b></summary>
 
 ```bash
 git clone https://github.com/nimadorostkar/Claude-Skills-collection.git claude-skills
 mkdir -p ~/.claude/skills
-ln -s "$(pwd)/claude-skills/skills/backend"/* ~/.claude/skills/   # one category, kept current by git pull
 cp -r claude-skills/skills/ai/rag ~/.claude/skills/               # one skill
+ln -s "$(pwd)/claude-skills/skills/backend"/* ~/.claude/skills/   # one category, kept current by git pull
 ```
 
-**Per project** — commit the skills your team should share into the repository itself:
+For other agents, put the same folders wherever that agent looks for skills.
+
+</details>
+
+<details>
+<summary><b>Shared with your team, inside a repository</b></summary>
 
 ```bash
 mkdir -p .claude/skills
@@ -109,110 +49,435 @@ cp -r ~/src/claude-skills/skills/testing/test-strategy .claude/skills/
 git add .claude/skills && git commit -m "Add shared test-strategy skill"
 ```
 
-See [docs/installation.md](docs/installation.md) for older Claude Code versions, other agents, updating, and removing.
+</details>
 
-## Usage
+Every installed description costs context in every session, so there is no "install everything" plugin. [The installation guide](docs/installation.md) covers older Claude Code versions, updating, and removing.
 
-Skills load themselves. You do not invoke them — you describe your problem, and the agent loads the skills whose descriptions match.
+## See one work
+
+| You say | Without a skill | With the skill | Result |
+| --- | --- | --- | --- |
+| *"This page takes 3 seconds and I think it's the database"* | Guesses: an index, a cache, a read replica | Asks for the query plan, then builds one partial index that serves the filter and the sort | [3,184 ms to 1.8 ms](examples/slow-endpoint.md) |
+| *"Our RAG system keeps hallucinating"* | Rewrites the prompt a fifth time | Measures retrieval first, and finds it behind 31 of the 37 failures | [37 failures to 9, prompt untouched](examples/rag-diagnosis.md) |
+| *"Review this PR"* | "Looks fine": tests pass, linting is clean | Asks whether the caller may read *that* invoice | [A data leak that Bandit and CodeQL passed](examples/pull-request-review.md) |
+
+Each result links to the full worked session, with the rule that fired at every step.
+
+## Browse the skills
+
+<!-- skills:start -->
+<!-- Generated by scripts/build_index.py. Do not edit by hand. -->
+
+**137 skills in 17 categories.** Open one to see its skills and its install line.
+
+<details>
+<summary><b>Languages</b> (12): Idiomatic, modern practice for each language, with the quality gate that keeps it honest.</summary>
 
 ```
-> this endpoint takes 3 seconds and I think it's the database
-
-  → loads database-performance, postgres
-  → asks for EXPLAIN (ANALYZE, BUFFERS) rather than guessing
-  → identifies "Rows Removed by Filter: 8,214,502" as the finding
-  → proposes a partial index matching both the filter and the sort
-  → 3184ms → 1.8ms
+/plugin install languages --marketplace nimadorostkar/Claude-Skills-collection
 ```
 
+| Skill | When |
+| --- | --- |
+| [`cpp`](skills/languages/cpp/SKILL.md) | Writing modern C++ (17/20/23) |
+| [`csharp-dotnet`](skills/languages/csharp-dotnet/SKILL.md) | Building on .NET 8+ with C# 12 |
+| [`go`](skills/languages/go/SKILL.md) | Writing Go services, CLIs, or libraries |
+| [`java-kotlin`](skills/languages/java-kotlin/SKILL.md) | Writing modern Java (17+) or Kotlin on the JVM |
+| [`php`](skills/languages/php/SKILL.md) | Writing PHP 8.2+ or working in Laravel and Symfony codebases |
+| [`python`](skills/languages/python/SKILL.md) | Writing, reviewing, or modernizing Python 3.11+ code |
+| [`ruby`](skills/languages/ruby/SKILL.md) | Writing Ruby or working in Rails codebases |
+| [`rust`](skills/languages/rust/SKILL.md) | Writing Rust or resolving borrow-checker, lifetime, and trait errors |
+| [`shell`](skills/languages/shell/SKILL.md) | Writing Bash scripts or command-line automation |
+| [`sql`](skills/languages/sql/SKILL.md) | Writing or optimizing SQL |
+| [`swift`](skills/languages/swift/SKILL.md) | Writing Swift for iOS, macOS, or server-side |
+| [`typescript`](skills/languages/typescript/SKILL.md) | Writing or hardening TypeScript in strict mode |
+
+</details>
+
+<details>
+<summary><b>Development</b> (13): The craft that is independent of language: review, debugging, refactoring, design, and version control.</summary>
+
 ```
-> our RAG system keeps hallucinating
-
-  → loads rag, llm-evaluation
-  → measures retrieval recall BEFORE touching the prompt
-  → 31 of 100 failures are retrieval, 6 are generation
-  → prompt engineering would have addressed 6% of the problem
+/plugin install development --marketplace nimadorostkar/Claude-Skills-collection
 ```
 
+| Skill | When |
+| --- | --- |
+| [`architecture-decisions`](skills/development/architecture-decisions/SKILL.md) | A significant technical decision needs to be recorded |
+| [`bug-fix-protocol`](skills/development/bug-fix-protocol/SKILL.md) | Fixing a reported bug end to end |
+| [`cli-development`](skills/development/cli-development/SKILL.md) | Building command-line tools |
+| [`code-review`](skills/development/code-review/SKILL.md) | Reviewing a pull request, diff, or branch |
+| [`debugging`](skills/development/debugging/SKILL.md) | A bug's cause is unknown |
+| [`design-patterns`](skills/development/design-patterns/SKILL.md) | Choosing how to structure code for a recurring problem |
+| [`domain-modeling`](skills/development/domain-modeling/SKILL.md) | The code's vocabulary does not match the business's |
+| [`git-workflow`](skills/development/git-workflow/SKILL.md) | Branching, committing, history repair, and release hygiene |
+| [`legacy-modernization`](skills/development/legacy-modernization/SKILL.md) | Incrementally modernizing a legacy system without a rewrite |
+| [`refactoring`](skills/development/refactoring/SKILL.md) | Improving the structure of code without changing its behavior |
+| [`repository-exploration`](skills/development/repository-exploration/SKILL.md) | Orienting in an unfamiliar codebase |
+| [`simple-design`](skills/development/simple-design/SKILL.md) | Code has grown hard to hold in your head |
+| [`system-design`](skills/development/system-design/SKILL.md) | Designing a system or service before implementation |
+
+</details>
+
+<details>
+<summary><b>Backend</b> (11): APIs, services, messaging, and the frameworks that carry them.</summary>
+
 ```
-> review this PR
-
-  → loads code-review, and the language skill for the diff
-  → findings ranked: blocking, should fix, consider
-  → each with a file, a line, a reason, and a fix
+/plugin install backend --marketplace nimadorostkar/Claude-Skills-collection
 ```
 
-The mechanism is the `description` field in each skill's frontmatter. It is written in the words a user would actually use — "the page is slow and it's the database", not "database performance optimization" — which is why the skills load when they should.
+| Skill | When |
+| --- | --- |
+| [`api-design`](skills/backend/api-design/SKILL.md) | Designing or reviewing an HTTP API |
+| [`background-jobs`](skills/backend/background-jobs/SKILL.md) | Designing asynchronous job processing |
+| [`caching`](skills/backend/caching/SKILL.md) | Adding or debugging a cache |
+| [`django`](skills/backend/django/SKILL.md) | Building Django applications |
+| [`event-driven-architecture`](skills/backend/event-driven-architecture/SKILL.md) | Designing systems around events and message queues |
+| [`fastapi`](skills/backend/fastapi/SKILL.md) | Building APIs with FastAPI |
+| [`graphql`](skills/backend/graphql/SKILL.md) | Designing or operating a GraphQL API |
+| [`microservices`](skills/backend/microservices/SKILL.md) | Decomposing a system into services, or deciding whether to |
+| [`nestjs`](skills/backend/nestjs/SKILL.md) | Building NestJS services |
+| [`realtime-websockets`](skills/backend/realtime-websockets/SKILL.md) | Building realtime features with WebSockets or Server-Sent Events |
+| [`spring-boot`](skills/backend/spring-boot/SKILL.md) | Building Spring Boot services |
 
-## Skill structure
+</details>
 
-Every skill in this repository is identical in shape:
+<details>
+<summary><b>Frontend</b> (9): Frameworks, architecture, accessibility, and performance in the browser.</summary>
+
+```
+/plugin install frontend --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`accessibility`](skills/frontend/accessibility/SKILL.md) | Auditing or building accessible interfaces |
+| [`angular`](skills/frontend/angular/SKILL.md) | Building Angular applications |
+| [`design-systems`](skills/frontend/design-systems/SKILL.md) | Building or maintaining a component library and design tokens |
+| [`frontend-architecture`](skills/frontend/frontend-architecture/SKILL.md) | Structuring a frontend codebase |
+| [`nextjs`](skills/frontend/nextjs/SKILL.md) | Building Next.js applications with the App Router |
+| [`react`](skills/frontend/react/SKILL.md) | Writing or reviewing React |
+| [`visual-qa`](skills/frontend/visual-qa/SKILL.md) | Verifying that a UI renders correctly |
+| [`vue`](skills/frontend/vue/SKILL.md) | Building Vue 3 applications |
+| [`web-performance`](skills/frontend/web-performance/SKILL.md) | Improving page load or runtime performance |
+
+</details>
+
+<details>
+<summary><b>Mobile</b> (4): Native and cross-platform mobile development, and shipping it safely.</summary>
+
+```
+/plugin install mobile --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`flutter`](skills/mobile/flutter/SKILL.md) | Building Flutter applications |
+| [`ios`](skills/mobile/ios/SKILL.md) | Building native iOS applications |
+| [`mobile-release`](skills/mobile/mobile-release/SKILL.md) | Preparing a mobile app for release |
+| [`react-native`](skills/mobile/react-native/SKILL.md) | Building cross-platform mobile apps with React Native or Expo |
+
+</details>
+
+<details>
+<summary><b>DevOps &amp; Cloud</b> (13): Infrastructure, delivery, reliability, and the arithmetic of running things in production.</summary>
+
+```
+/plugin install devops --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`aws-cdk`](skills/devops/aws-cdk/SKILL.md) | Defining AWS infrastructure with the CDK |
+| [`aws-cost-optimization`](skills/devops/aws-cost-optimization/SKILL.md) | Reducing cloud spend |
+| [`aws-serverless`](skills/devops/aws-serverless/SKILL.md) | Building serverless systems on AWS |
+| [`chaos-engineering`](skills/devops/chaos-engineering/SKILL.md) | Verifying a system's resilience by injecting controlled failure |
+| [`ci-cd`](skills/devops/ci-cd/SKILL.md) | Building or fixing a delivery pipeline |
+| [`cloud-architecture`](skills/devops/cloud-architecture/SKILL.md) | Designing cloud infrastructure |
+| [`containers`](skills/devops/containers/SKILL.md) | Building or debugging container images |
+| [`incident-response`](skills/devops/incident-response/SKILL.md) | Use during and after a production incident |
+| [`kubernetes`](skills/devops/kubernetes/SKILL.md) | Deploying to or debugging Kubernetes |
+| [`network-troubleshooting`](skills/devops/network-troubleshooting/SKILL.md) | Diagnosing network failures — connection refused, timeouts, TLS errors, DNS problems, and intermittent… |
+| [`observability`](skills/devops/observability/SKILL.md) | Instrumenting a system or when an incident cannot be diagnosed from existing telemetry |
+| [`site-reliability`](skills/devops/site-reliability/SKILL.md) | Establishing reliability practice |
+| [`terraform`](skills/devops/terraform/SKILL.md) | Managing infrastructure as code with Terraform or OpenTofu |
+
+</details>
+
+<details>
+<summary><b>Data</b> (6): Databases, schema design, and the pipelines that move data around.</summary>
+
+```
+/plugin install data --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`data-modeling`](skills/data/data-modeling/SKILL.md) | Designing a schema |
+| [`data-quality`](skills/data/data-quality/SKILL.md) | Validating a dataset or building quality checks into a pipeline |
+| [`database-performance`](skills/data/database-performance/SKILL.md) | A database is the bottleneck |
+| [`pandas`](skills/data/pandas/SKILL.md) | Analyzing or transforming tabular data in Python |
+| [`postgres`](skills/data/postgres/SKILL.md) | Working with PostgreSQL specifically |
+| [`spark`](skills/data/spark/SKILL.md) | Building distributed data pipelines with Apache Spark |
+
+</details>
+
+<details>
+<summary><b>Security</b> (5): Writing secure code, auditing it, and protecting the supply chain around it.</summary>
+
+```
+/plugin install security --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`secrets-management`](skills/security/secrets-management/SKILL.md) | Handling credentials, API keys, and certificates |
+| [`secure-coding`](skills/security/secure-coding/SKILL.md) | Writing code that handles untrusted input, authentication, or sensitive data |
+| [`security-review`](skills/security/security-review/SKILL.md) | Auditing code or a change for vulnerabilities |
+| [`supply-chain`](skills/security/supply-chain/SKILL.md) | Assessing dependency and build-pipeline risk |
+| [`threat-modeling`](skills/security/threat-modeling/SKILL.md) | Designing a system and identifying what could go wrong |
+
+</details>
+
+<details>
+<summary><b>Testing</b> (6): What to test, at which level, and how to keep a suite worth running.</summary>
+
+```
+/plugin install testing --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`e2e-playwright`](skills/testing/e2e-playwright/SKILL.md) | Writing end-to-end browser tests with Playwright |
+| [`performance-testing`](skills/testing/performance-testing/SKILL.md) | Load testing a system |
+| [`qa-review`](skills/testing/qa-review/SKILL.md) | Reviewing a feature for release readiness |
+| [`test-driven-development`](skills/testing/test-driven-development/SKILL.md) | Practicing TDD |
+| [`test-strategy`](skills/testing/test-strategy/SKILL.md) | Deciding what to test and at which level |
+| [`web-app-testing`](skills/testing/web-app-testing/SKILL.md) | Testing a web application interactively — verifying a feature, reproducing a bug, or checking a flow in a… |
+
+</details>
+
+<details>
+<summary><b>AI &amp; LLM</b> (12): Prompting, retrieval, evaluation, agents, and the production concerns of shipping a model.</summary>
+
+```
+/plugin install ai --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`agent-design`](skills/ai/agent-design/SKILL.md) | Building an LLM agent that uses tools over multiple steps |
+| [`context-engineering`](skills/ai/context-engineering/SKILL.md) | Managing what an LLM sees |
+| [`fine-tuning`](skills/ai/fine-tuning/SKILL.md) | Considering fine-tuning a model |
+| [`llm-cost-optimization`](skills/ai/llm-cost-optimization/SKILL.md) | An LLM feature costs too much |
+| [`llm-evaluation`](skills/ai/llm-evaluation/SKILL.md) | Measuring the quality of an LLM feature |
+| [`llm-integration`](skills/ai/llm-integration/SKILL.md) | Integrating an LLM API into an application |
+| [`mcp-server`](skills/ai/mcp-server/SKILL.md) | Building a Model Context Protocol server |
+| [`ml-pipeline`](skills/ai/ml-pipeline/SKILL.md) | Building or operating a machine learning pipeline |
+| [`model-selection`](skills/ai/model-selection/SKILL.md) | Choosing which LLM to use for a task |
+| [`prompt-engineering`](skills/ai/prompt-engineering/SKILL.md) | Writing or improving prompts for a language model |
+| [`rag`](skills/ai/rag/SKILL.md) | Building retrieval-augmented generation |
+| [`structured-output`](skills/ai/structured-output/SKILL.md) | An LLM must return machine-readable data |
+
+</details>
+
+<details>
+<summary><b>Agent Tooling</b> (8): Building the skills, hooks, commands, and plugins that agents run on.</summary>
+
+```
+/plugin install agent-tooling --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`agent-instructions`](skills/agent-tooling/agent-instructions/SKILL.md) | Writing project instructions for a coding agent (CLAUDE.md, AGENTS.md, or equivalent) |
+| [`agent-memory`](skills/agent-tooling/agent-memory/SKILL.md) | An agent needs state that survives a session or a context compaction |
+| [`hooks`](skills/agent-tooling/hooks/SKILL.md) | Automating agent behavior with lifecycle hooks |
+| [`plugin-development`](skills/agent-tooling/plugin-development/SKILL.md) | Packaging skills, commands, hooks, and MCP servers into a distributable plugin |
+| [`skill-authoring`](skills/agent-tooling/skill-authoring/SKILL.md) | Writing a new skill for an AI agent |
+| [`skill-review`](skills/agent-tooling/skill-review/SKILL.md) | Reviewing or improving an existing agent skill |
+| [`slash-commands`](skills/agent-tooling/slash-commands/SKILL.md) | Creating reusable slash commands for an agent |
+| [`subagents`](skills/agent-tooling/subagents/SKILL.md) | Delegating work to a separate agent with its own context |
+
+</details>
+
+<details>
+<summary><b>Finance</b> (12): Position sizing, risk, market analysis, and quantitative method. Educational, not advice.</summary>
+
+```
+/plugin install finance --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`backtesting`](skills/finance/backtesting/SKILL.md) | Testing a trading strategy on historical data |
+| [`earnings-analysis`](skills/finance/earnings-analysis/SKILL.md) | Analyzing an earnings report or the market's reaction to one |
+| [`market-breadth`](skills/finance/market-breadth/SKILL.md) | Assessing the internal health of a market advance or decline |
+| [`market-regime`](skills/finance/market-regime/SKILL.md) | Characterizing the current market environment |
+| [`options-strategy`](skills/finance/options-strategy/SKILL.md) | Analyzing or constructing an options position |
+| [`portfolio-review`](skills/finance/portfolio-review/SKILL.md) | Reviewing a portfolio's construction and exposure |
+| [`position-sizing`](skills/finance/position-sizing/SKILL.md) | Deciding how large a position to take |
+| [`quantitative-analysis`](skills/finance/quantitative-analysis/SKILL.md) | Applying statistical methods to financial data |
+| [`risk-management`](skills/finance/risk-management/SKILL.md) | Defining or enforcing trading risk limits |
+| [`stock-screening`](skills/finance/stock-screening/SKILL.md) | Building a screen to find candidates |
+| [`technical-analysis`](skills/finance/technical-analysis/SKILL.md) | Analyzing price and volume structure |
+| [`trade-journal`](skills/finance/trade-journal/SKILL.md) | Reviewing trading performance and decisions |
+
+</details>
+
+<details>
+<summary><b>Documents</b> (6): Producing and parsing Word, Excel, PowerPoint, PDF, and diagrams.</summary>
+
+```
+/plugin install documents --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`diagrams`](skills/documents/diagrams/SKILL.md) | Creating technical diagrams as code |
+| [`document-conversion`](skills/documents/document-conversion/SKILL.md) | Converting between document formats |
+| [`pdf`](skills/documents/pdf/SKILL.md) | Working with PDF files |
+| [`presentations`](skills/documents/presentations/SKILL.md) | Creating or editing slide decks (.pptx) |
+| [`spreadsheets`](skills/documents/spreadsheets/SKILL.md) | Creating, reading, or fixing spreadsheets (.xlsx, .csv) |
+| [`word-documents`](skills/documents/word-documents/SKILL.md) | Creating, reading, or editing Word documents (.docx) |
+
+</details>
+
+<details>
+<summary><b>Design</b> (5): Visual design, brand systems, theming, and interface critique.</summary>
+
+```
+/plugin install design --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`brand-guidelines`](skills/design/brand-guidelines/SKILL.md) | Applying or documenting a brand identity |
+| [`generative-art`](skills/design/generative-art/SKILL.md) | Creating algorithmic or generative visual art |
+| [`theming`](skills/design/theming/SKILL.md) | Building a theme or theming system for an interface |
+| [`ui-review`](skills/design/ui-review/SKILL.md) | Critiquing an interface design |
+| [`visual-design`](skills/design/visual-design/SKILL.md) | Creating posters, covers, social graphics, or other static visual designs |
+
+</details>
+
+<details>
+<summary><b>Writing</b> (5): Documentation, changelogs, internal communication, and editing.</summary>
+
+```
+/plugin install writing --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`changelog`](skills/writing/changelog/SKILL.md) | Writing a changelog or release notes |
+| [`editing`](skills/writing/editing/SKILL.md) | Editing prose for clarity and force |
+| [`internal-comms`](skills/writing/internal-comms/SKILL.md) | Writing an announcement, update, or memo for colleagues |
+| [`long-form-content`](skills/writing/long-form-content/SKILL.md) | Writing a researched article, blog post, or long-form piece |
+| [`technical-documentation`](skills/writing/technical-documentation/SKILL.md) | Writing developer-facing documentation |
+
+</details>
+
+<details>
+<summary><b>Productivity</b> (5): Research, verification, notes, files, and getting data out of the web.</summary>
+
+```
+/plugin install productivity --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`deep-research`](skills/productivity/deep-research/SKILL.md) | Researching a question that requires multiple sources |
+| [`fact-checking`](skills/productivity/fact-checking/SKILL.md) | Verifying claims |
+| [`file-organization`](skills/productivity/file-organization/SKILL.md) | Organizing, deduplicating, or cleaning up files |
+| [`meeting-notes`](skills/productivity/meeting-notes/SKILL.md) | Turning a meeting, call, or transcript into notes |
+| [`web-data-extraction`](skills/productivity/web-data-extraction/SKILL.md) | Extracting data from web pages |
+
+</details>
+
+<details>
+<summary><b>Business</b> (5): Competitive analysis, product metrics, user research, and go-to-market work.</summary>
+
+```
+/plugin install business --marketplace nimadorostkar/Claude-Skills-collection
+```
+
+| Skill | When |
+| --- | --- |
+| [`competitive-analysis`](skills/business/competitive-analysis/SKILL.md) | Analyzing competitors |
+| [`lead-research`](skills/business/lead-research/SKILL.md) | Researching prospects or accounts before outreach |
+| [`product-analysis`](skills/business/product-analysis/SKILL.md) | Analyzing a product's performance or deciding what to build |
+| [`resume`](skills/business/resume/SKILL.md) | Writing or tailoring a CV or resume |
+| [`user-research`](skills/business/user-research/SKILL.md) | Planning, running, or synthesizing user research |
+
+</details>
+
+<!-- skills:end -->
+
+Prefer one long page? [The catalog](docs/catalog.md) lists them all.
+
+## What gets in
+
+**It has to change the output.** Run the task without the skill, then with it. If the answer is the same, the skill is deleted.
+
+**It names the mistake.** The best line in most of these skills is the specific way people get it wrong:
+
+> A timestamp at the top of a system prompt silently disables prompt caching.
+
+> A total row read as data doubles the sum.
+
+> One `waitForTimeout` makes the whole E2E suite flaky.
+
+**It gives rules, not preferences.** "Prefer composition" is advice. "An unlabelled arrow between two boxes conveys almost nothing" is something an agent can act on.
+
+## Write your own
+
+Every skill has the same shape, so you always know where to look:
 
 ```markdown
 ---
 name: skill-name
-description: Use when <trigger>. Covers <scope>. Trigger on "<phrasing>". Do not use for <neighbour> — see the <other> skill.
-metadata:
-  category: <category>
-  version: 1.0.0
-  tags: [...]
+description: >-
+  Use when <trigger>. Covers <scope>.
+  Trigger on "<phrasing>". Do not use for <neighbour>.
 ---
 
-# Title
-
-## Purpose        What this makes possible, and what failure it prevents.
-## When to Use    Concrete situations, in the user's vocabulary.
-## Capabilities   What the skill covers.
-## Inputs         What it needs from you.
-## Outputs        What you get.
-## Workflow       Numbered steps. The order matters.
-## Best Practices Rules, not preferences. Each one earns its line.
-## Examples       Real code or a worked case. Never a toy.
-## Notes          The non-obvious detail. Version caveats. The gotcha.
+## Purpose          What this makes possible, and what failure it prevents
+## When to Use      Concrete situations, in the user's words
+## Capabilities     What the skill covers
+## Inputs           What it needs from you
+## Outputs          What you get
+## Workflow         Numbered steps, in the order that matters
+## Best Practices   Rules that each earn their line
+## Examples         Real code or a worked case
+## Notes            The gotcha and the version caveat
 ```
 
-The template is in [templates/SKILL.md](templates/SKILL.md). The rules are in [docs/standards.md](docs/standards.md).
+Start from [the template](templates/SKILL.md), then read [how to write a skill that triggers](docs/authoring.md) and [the house rules](docs/standards.md).
 
+## Contribute
 
-## Examples
+A correction to an existing skill is worth more than a new one. If a skill told your agent something wrong or outdated, [open an issue](https://github.com/nimadorostkar/Claude-Skills-collection/issues) or send the fix.
 
-Worked sessions showing skills in use, end to end:
+1. Show the same task without the change and with it.
+2. Run `python scripts/validate.py`, then `python scripts/build_index.py`.
+3. Open the pull request with both outputs. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
-- [Debugging a slow endpoint](examples/slow-endpoint.md) — `database-performance` → `postgres` → a 1,700× improvement
-- [Reviewing a pull request](examples/pull-request-review.md) — `code-review` → `secure-coding`, and the finding a scanner cannot make
-- [Fixing a RAG system](examples/rag-diagnosis.md) — `rag` → `llm-evaluation`, and why the prompt was not the problem
+<details>
+<summary><b>How the repository is laid out</b></summary>
 
-## Contributing
+```
+skills/<category>/<name>/SKILL.md   the skills, some with scripts/ or references/
+categories/                         one index per category (generated)
+docs/                               catalog (generated), installation, authoring, standards, FAQ
+examples/                           the worked sessions linked above
+templates/SKILL.md                  the starting point for a new skill
+assets/                             the chart at the top of this page (generated)
+scripts/                            the validator, its tests, and the generators
+.claude-plugin/marketplace.json     one Claude Code plugin per category (generated)
+```
 
-The bar is behavioral difference. A skill is accepted if the agent's output measurably improves when it loads, and rejected if it does not — however well written it is.
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md). In short:
-
-1. Test the triggering, with ten real phrasings.
-2. Run the task without the skill. Then with it. Show the difference.
-3. Follow the template exactly. `python scripts/validate.py` must pass, and `python scripts/build_index.py` must be re-run.
-4. No filler. If a section has nothing to say, the skill is too thin.
-
-## FAQ
-
-**Why 137 and not 400?**
-Because 263 of them did not change what the agent did. Coverage is not the goal; a skill that adds tokens and no capability is a net negative.
-
-**Do I need all of them?**
-No, and you should not install all of them. Every skill's description is loaded so the agent can decide whether to read it. Install the two or three categories you work in.
-
-**Will these work with agents other than Claude?**
-The format is a Markdown file with YAML frontmatter. Any agent that supports skills — or any system that can inject Markdown into context — can use them. The triggering mechanism is what varies. See [docs/installation.md](docs/installation.md).
-
-**How do I stop a skill from loading when I don't want it?**
-Its description is too broad. Sharpen it, or add an explicit boundary: `Do not use for X — see the y skill.` Both are covered in [docs/authoring.md](docs/authoring.md).
-
-**Is the finance content advice?**
-No. It is methodology — position sizing, backtesting, risk limits — and every skill in that category says so explicitly. It is not a recommendation to trade anything.
-
-**How is this kept current?**
-Skills rot. A confidently stated obsolete practice is worse than no skill at all. Each carries a version, and the `Notes` section is where version caveats live. See [CHANGELOG.md](CHANGELOG.md).
+</details>
 
 ## License
 
-[MIT](LICENSE). Use them, fork them, ship them.
+[MIT](LICENSE). The finance skills teach method and are not investment advice.
