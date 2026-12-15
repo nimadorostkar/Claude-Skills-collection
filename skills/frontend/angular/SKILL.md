@@ -3,7 +3,7 @@ name: angular
 description: Use when building Angular applications. Covers standalone components, signals, RxJS discipline, change detection, dependency injection, and the patterns that keep large Angular codebases fast. Trigger on "subscription memory leak", "migrate to standalone components", "change detection is slow", "signals or rxjs for this state". Do not use for app-wide folder and state structure — see the frontend-architecture skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [angular, signals, rxjs, change-detection, typescript]
 ---
 
@@ -44,7 +44,7 @@ Build modern Angular — standalone components, signals for state, RxJS only whe
 
 1. **Go standalone** — NgModules are legacy. Standalone components with explicit `imports` make the dependency graph readable.
 2. **Use signals for state** — Synchronous, glitch-free, and integrated with change detection. Reserve RxJS for genuine streams: HTTP, WebSockets, user-input debouncing.
-3. **Set `OnPush` everywhere** — Default change detection re-checks the entire component tree on every event. `OnPush` limits it to inputs that actually changed.
+3. **Use `OnPush` everywhere** — It skips a component unless an input changed, a signal it reads changed, or it handled an event. It is the default from Angular 22; before that, set it on every component.
 4. **Convert at the boundary** — `toSignal(this.http.get(...))` brings an observable into the signal world. Do not maintain state in a `BehaviorSubject` and mirror it into a signal.
 5. **Never subscribe manually without teardown** — `takeUntilDestroyed()` or the `async` pipe. A subscription without an unsubscribe is a leak with a component attached.
 
@@ -54,8 +54,9 @@ Build modern Angular — standalone components, signals for state, RxJS only whe
 - `subscribe()` inside `subscribe()` is a nested-subscription bug. Flatten with `switchMap`, `mergeMap`, or `concatMap` — chosen for the cancellation semantics you actually want.
 - `switchMap` cancels the previous request, which is correct for typeahead and wrong for saving a form. Pick deliberately.
 - Provide services at the component level when the state is component-scoped; `providedIn: 'root'` makes it a singleton shared by every consumer.
-- `effect()` is for side effects only. Writing to a signal inside an effect creates a loop that Angular will warn about, and it usually means you wanted `computed`.
-- Zoneless change detection (Angular 18+) removes zone.js entirely and requires signals throughout. It is worth targeting for new applications.
+- `effect()` is for side effects only. Angular no longer stops you writing to a signal inside one, so the circular update is yours to avoid. Reaching for it usually means you wanted `computed` or `linkedSignal`.
+- Guard a resource with `hasValue()` before reading `value()`. Reading the value of a resource in its error state throws, which turns a failed request into a broken template.
+- New applications are zoneless from Angular 21. Without zone.js, a plain field mutated in a `setTimeout` never reaches the screen; the change must go through a signal, the `async` pipe, or `markForCheck()`. Check the version and `provideZoneChangeDetection` before assuming either mode.
 
 ## Examples
 
@@ -64,12 +65,14 @@ Build modern Angular — standalone components, signals for state, RxJS only whe
 ```typescript
 @Component({
   selector: "app-order-list",
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  changeDetection: ChangeDetectionStrategy.OnPush,   // the default from Angular 22
   imports: [OrderCardComponent],
   template: `
     @if (orders.isLoading()) {
       <app-skeleton />
+    } @else if (orders.error()) {
+      <p role="alert">Orders could not be loaded.</p>
+      <button type="button" (click)="orders.reload()">Try again</button>
     } @else {
       @for (order of visibleOrders(); track order.id) {
         <app-order-card [order]="order" />
@@ -84,13 +87,14 @@ export class OrderListComponent {
 
   readonly status = signal<OrderStatus>("open");
   readonly orders = rxResource({
-    request: () => ({ status: this.status() }),
-    loader: ({ request }) => this.api.list(request.status),
+    // Angular 19 named these two options `request` and `loader`.
+    params: () => ({ status: this.status() }),
+    stream: ({ params }) => this.api.list(params.status),
   });
 
   // Derived state, recomputed only when its dependencies change.
   readonly visibleOrders = computed(() =>
-    (this.orders.value() ?? []).filter((o) => !o.archived),
+    this.orders.hasValue() ? this.orders.value().filter((o) => !o.archived) : [],
   );
 }
 ```

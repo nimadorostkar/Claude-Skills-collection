@@ -3,7 +3,7 @@ name: design-systems
 description: Use when building or maintaining a component library and design tokens. Covers token architecture, component API design, variants and states, documentation, and governing adoption across a codebase. Trigger on "build a component library", "we have six different button components", "set up design tokens", "what props should this component take". Do not use for dark mode or brand themes — see the theming skill; for critiquing a design, see the ui-review skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [design-system, tokens, components, theming, consistency]
 ---
 
@@ -65,6 +65,9 @@ Build a component library that teams actually adopt: tokens instead of hardcoded
 ```css
 :root {
   /* 1. Primitives — raw values, never used directly by components. */
+  --white: #ffffff;
+  --blue-300: #93c5fd;
+  --blue-400: #60a5fa;
   --blue-600: #2563eb;
   --blue-700: #1d4ed8;
   --grey-100: #f3f4f6;
@@ -73,21 +76,31 @@ Build a component library that teams actually adopt: tokens instead of hardcoded
   /* 2. Semantic — meaning, referencing primitives. This layer is what themes swap. */
   --color-action-primary: var(--blue-600);
   --color-action-primary-hover: var(--blue-700);
-  --color-surface: #ffffff;
+  --color-on-action: var(--white);
+  --color-surface: var(--white);
   --color-text: var(--grey-900);
-
-  /* 3. Component — scoped to one component, referencing semantic tokens. */
-  --button-bg-primary: var(--color-action-primary);
-  --button-bg-primary-hover: var(--color-action-primary-hover);
 }
 
 [data-theme="dark"] {
   /* Only the semantic layer is redefined. Components need no changes. */
-  --color-action-primary: #60a5fa;
+  --color-action-primary: var(--blue-400);
+  --color-action-primary-hover: var(--blue-300);
+  --color-on-action: var(--grey-900);
   --color-surface: var(--grey-900);
   --color-text: var(--grey-100);
 }
+
+.button {
+  /* 3. Component — declared on the component, referencing semantic tokens. */
+  --button-bg: var(--color-action-primary);
+  --button-text: var(--color-on-action);
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+.button:hover { --button-bg: var(--color-action-primary-hover); }
 ```
+
+Component tokens belong on the component, not on `:root`. A custom property resolves its `var()` where it is declared, so a `:root` button token keeps the light value inside a nested `data-theme="dark"` section.
 
 **Component API: variants, not boolean soup:**
 

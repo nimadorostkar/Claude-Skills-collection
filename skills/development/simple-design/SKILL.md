@@ -3,7 +3,7 @@ name: simple-design
 description: Use when code has grown hard to hold in your head. Applies complexity limits, dependency reduction, and encapsulation to bring functions and modules back under a readable ceiling. Trigger on "this function is too complex", "i can't follow this file anymore", "every change here breaks something else", "is this abstraction worth it". Do not use for a step-by-step behavior-preserving restructure — see the refactoring skill.
 metadata:
   category: development
-  version: 1.0.0
+  version: 1.1.0
   tags: [simplicity, complexity, cognitive-load, encapsulation]
 ---
 
@@ -62,7 +62,7 @@ Keep code within the limits of human working memory. Complexity is not measured 
 **Guard clauses instead of nesting:**
 
 ```javascript
-// Before: cyclomatic complexity 8, four levels of nesting.
+// Before: cognitive complexity 14, four levels of nesting.
 function processOrder(order) {
   if (order) {
     if (order.items.length > 0) {
@@ -83,7 +83,7 @@ function processOrder(order) {
   }
 }
 
-// After: complexity 4, one level of nesting, failure conditions read as a list.
+// After: cognitive complexity 4, no nesting, failure conditions read as a list.
 function processOrder(order) {
   if (!order) throw new DomainError("no order");
   if (order.items.length === 0) throw new DomainError("empty order");
@@ -92,6 +92,8 @@ function processOrder(order) {
   return inventory.canFulfil(order) ? fulfil(order) : backorder(order);
 }
 ```
+
+Cyclomatic complexity is 5 in both versions, because the number of paths has not changed. A linter that measures only that reports no improvement here.
 
 ## Notes
 

@@ -3,7 +3,7 @@ name: security-review
 description: Use when auditing code or a change for vulnerabilities. Produces severity-ranked findings with exploit paths and fixes, covering the OWASP Top 10, authorization, secrets, and dependency risk. Trigger on "security review this pr", "is this code vulnerable", "audit before we go public", "triage this pentest report". Do not use for writing new auth or input handling — see the secure-coding skill; for design-time risk, see the threat-modeling skill.
 metadata:
   category: security
-  version: 1.0.0
+  version: 1.1.0
   tags: [security, audit, owasp, review, vulnerability]
 ---
 
@@ -65,7 +65,7 @@ Findings ranked by severity, each with:
 
 **A finding written so that it gets fixed:**
 
-```markdown
+````markdown
 ### Critical — Broken object-level authorization on the invoice endpoint
 
 **Location:** `api/invoices.py:47`
@@ -93,7 +93,7 @@ enumeration is not possible even if an authorization check is missed again.
 
 **Verification:** `test_cannot_read_another_tenants_invoice` — authenticate as
 tenant A, request an invoice belonging to tenant B, assert 404.
-```
+````
 
 **Searching the history, not just the tree:**
 

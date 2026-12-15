@@ -3,7 +3,7 @@ name: web-data-extraction
 description: Use when extracting data from web pages. Covers choosing between an API, static parsing, and a browser, handling JavaScript-rendered content, resilient selectors, rate limiting, and scraping responsibly. Trigger on "scrape this website", "my scraper returns empty results", "pull this table from a web page". Do not use for saving a page as Markdown — see the document-conversion skill; for browser end-to-end tests, see the e2e-playwright skill.
 metadata:
   category: productivity
-  version: 1.0.0
+  version: 1.1.0
   tags: [scraping, extraction, html, browser, automation]
 ---
 
@@ -63,7 +63,9 @@ Get structured data out of web pages reliably. The two questions that determine 
 
 ```bash
 # Is the data in the HTML, or is it rendered by JavaScript?
-curl -s "https://example.com/products" | grep -c "product-title"
+curl -s "https://example.com/products" | grep -o "product-title" | wc -l
+
+# Count matches with -o, not lines with -c: minified HTML is one long line.
 
 # 0  -> The content is not in the HTML. It is rendered client-side. A static
 #       parser will return nothing and will not tell you why. You need a browser
@@ -86,7 +88,7 @@ curl -s "https://example.com/products" | grep -c "product-title"
 **A scraper that fails loudly:**
 
 ```python
-async def extract_products(html: str, url: str) -> list[Product]:
+def extract_products(html: str, url: str) -> list[Product]:
     tree = HTMLParser(html)
 
     # Anchor on data attributes and semantic structure, not on generated class
@@ -107,15 +109,24 @@ async def extract_products(html: str, url: str) -> list[Product]:
         title = card.css_first("[data-testid='title']")
         price = card.css_first("[data-testid='price']")
 
-        if title is None or price is None:
+        link  = card.css_first("a[href]")
+
+        if title is None or price is None or link is None:
             logger.warning("card_missing_fields", extra={"url": url, "html": card.html[:200]})
             continue
 
         products.append(Product(
             title=title.text(strip=True),
             price_cents=parse_price(price.text(strip=True)),
-            url=urljoin(url, card.css_first("a").attributes["href"]),
+            url=urljoin(url, link.attributes["href"]),
         ))
+
+    # The cards can survive a redesign that renames a field inside them. Without
+    # this check that also ends in a quiet, empty dataset.
+    if len(products) < 0.9 * len(cards):
+        raise StructureChanged(
+            f"Only {len(products)} of {len(cards)} cards at {url} had every field."
+        )
 
     return products
 ```

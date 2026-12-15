@@ -3,7 +3,7 @@ name: java-kotlin
 description: Use when writing modern Java (17+) or Kotlin on the JVM. Covers records, sealed interfaces, pattern matching, coroutines, null safety, and JVM performance and memory tuning. Trigger on "migrate this off java 8 style", "convert this to kotlin coroutines", "jvm keeps running out of memory", "gc pauses are killing latency". Do not use for Spring wiring, transactions, or JPA — see the spring-boot skill.
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [java, kotlin, jvm, coroutines, records]
 ---
 
@@ -54,7 +54,7 @@ Write JVM code that uses the modern language surface — records, sealed types, 
 - Records are for data, not for behavior with hidden state. Keep them free of mutable references.
 - In Kotlin, `!!` is a defect marker. If you cannot remove it, the type is lying.
 - Never launch a coroutine in `GlobalScope`. It has no cancellation owner.
-- Prefer `runCatching` only in application boundaries; libraries throw typed exceptions.
+- Do not use `runCatching` around a suspending call. It catches `CancellationException`, so a cancelled coroutine keeps running. Catch the specific exception, or rethrow cancellation first.
 - Pin the toolchain in the build file so the JVM version is not an environment variable.
 
 ## Examples
@@ -89,6 +89,6 @@ suspend fun loadDashboard(userId: String): Dashboard = coroutineScope {
 
 ## Notes
 
-- Virtual threads (Java 21) remove most reasons to use a reactive framework for I/O-bound work. They do not help CPU-bound work.
+- Virtual threads (Java 21) remove most reasons to use a reactive framework for I/O-bound work. They do not help CPU-bound work. Before Java 24, blocking inside `synchronized` pinned the carrier thread, and a few such calls could stall the application; on 21 to 23, use `ReentrantLock` around blocking I/O.
 - `coroutineScope` propagates cancellation to children and rethrows the first failure; `supervisorScope` isolates failures. Choose deliberately.
 - Kotlin's `Flow` is cold. Collecting it twice runs the producer twice — a common source of duplicated API calls.

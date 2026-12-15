@@ -3,7 +3,7 @@ name: fact-checking
 description: Use when verifying claims. Covers tracing a claim to its origin, evaluating sources, detecting laundered statistics, and reporting a verdict with the evidence rather than an assertion. Trigger on "is this true", "where does this statistic come from", "fact check this article". Do not use for open-ended multi-source research — see the deep-research skill.
 metadata:
   category: productivity
-  version: 1.0.0
+  version: 1.1.0
   tags: [fact-checking, verification, sources, claims, evidence]
 ---
 
@@ -80,9 +80,9 @@ the fifth hop it was being reported as an established statistic.
 
 ## What the closest thing to evidence actually says
 
-A separate 2011 survey — sometimes cited in the same context — found that 
-of 1,471 IT projects, the average cost overrun was 27%, and one in six projects
-had a cost overrun exceeding 200%. That is a real finding, and it does not say
+A separate 2011 study — sometimes cited in the same context — found that
+across 1,471 IT projects the average cost overrun was 27%, and that one project
+in six was an extreme outlier, with an average cost overrun of 200%. That is a real finding, and it does not say
 70% of anything failed. It is about cost overrun, not failure, and "failure" is
 never defined in any of the sources in the chain above.
 
@@ -109,15 +109,16 @@ performing a highly measurable, repetitive task, over nine months.
 The 13% figure breaks down as: ~9% from working more minutes per shift (fewer
 breaks, fewer sick days) and ~4% from more calls per minute.
 
-The same study found that half the participants asked to return to the office,
-and that promotion rates for remote workers fell.
+The same study found that about half of the home-working group chose to return
+to the office when offered the choice, and that their promotion rate,
+conditional on performance, fell.
 
 ## Verdict: MISLEADING
 
 The finding is real. The claim, as stated, is not what the study found. It
 generalizes a result about call-center piecework at one company to knowledge
-work generally, and it omits both the mechanism (more hours, not more output
-per hour) and the negative findings from the same study.
+work generally, and it omits both the mechanism (mostly more minutes worked, not
+more output per minute) and the negative findings from the same study.
 ```
 
 ## Notes

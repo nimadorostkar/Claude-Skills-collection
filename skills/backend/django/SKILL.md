@@ -3,7 +3,7 @@ name: django
 description: Use when building Django applications. Covers ORM query performance, model design, migrations, Django REST Framework, security defaults, and testing. Trigger on "django view is slow", "too many queries from the orm", "add a drf endpoint", "migration on a big table". Do not use for API contract decisions independent of Django — see the api-design skill.
 metadata:
   category: backend
-  version: 1.0.0
+  version: 1.1.0
   tags: [django, orm, drf, migrations, python]
 ---
 
@@ -46,7 +46,7 @@ Build Django applications that use the ORM efficiently and the framework's secur
 2. **Fix them at the queryset** — `select_related` for forward foreign keys (a join), `prefetch_related` for reverse and many-to-many (a second query). Not both, not neither.
 3. **Push work into the database** — `annotate`, `aggregate`, `bulk_create`, `update`. A loop that saves each object issues one query per iteration.
 4. **Constrain at the database** — `UniqueConstraint`, `CheckConstraint`. Application-level validation does not survive concurrency or a shell script.
-5. **Migrate safely** — On a large table, adding a column with a default rewrites it. Add nullable, backfill in batches, then set the default.
+5. **Migrate safely** — Adding a column with a constant default is a fast catalog change on PostgreSQL 11 and later, but Django then drops the default from the database. During a rolling deploy the old code inserts without the column and fails on `NOT NULL`. Use `db_default` (Django 5.0+), or add it nullable, deploy, backfill in batches, then constrain. Read the SQL with `sqlmigrate` first.
 6. **Check the deploy settings** — `DEBUG = False`, `ALLOWED_HOSTS`, `SECURE_*`, `SECRET_KEY` from the environment.
 
 ## Best Practices
@@ -68,7 +68,7 @@ orders = Order.objects.filter(status="open")
 for order in orders:
     print(order.customer.name, order.items.count())
 
-# After: 2 queries total, count computed by the database.
+# After: 1 query, with the count computed by the database.
 orders = (
     Order.objects
     .filter(status="open")
@@ -94,7 +94,8 @@ class Subscription(models.Model):
                 name="uniq_subscription_period",
             ),
             models.CheckConstraint(
-                check=models.Q(period_end__gt=models.F("period_start")),
+                # `check=` before Django 5.1; that spelling was removed in 6.0.
+                condition=models.Q(period_end__gt=models.F("period_start")),
                 name="period_end_after_start",
             ),
         ]
@@ -102,6 +103,7 @@ class Subscription(models.Model):
 
 ## Notes
 
-- `select_related` on a nullable foreign key produces a LEFT JOIN and can multiply rows through a chain. Check the generated SQL with `str(qs.query)` when the query count looks right but the latency does not.
-- Adding an index on a large PostgreSQL table blocks writes unless you use `AddIndexConcurrently` inside a `NonAtomic` migration.
+- Annotating two multi-valued relations in one queryset multiplies rows: `Count("items"), Count("shipments")` returns the product of the two in both. Use `distinct=True` or a subquery. `select_related` never multiplies rows, but a long chain fetches every column of every table in it.
+- A callable default on a new field is evaluated once by the migration, so `default=uuid.uuid4` gives every existing row the same value. Backfill unique values in a separate step.
+- Adding an index on a large PostgreSQL table blocks writes unless you use `AddIndexConcurrently` in a migration with `atomic = False`.
 - DRF's `ModelSerializer` will happily expose every field on the model. Always list `fields` explicitly; `__all__` is how private fields end up in a public API.

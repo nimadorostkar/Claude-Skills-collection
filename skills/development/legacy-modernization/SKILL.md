@@ -3,7 +3,7 @@ name: legacy-modernization
 description: Use when incrementally modernizing a legacy system without a rewrite. Covers characterization tests, seams, the strangler pattern, and sequencing migrations so the system stays shippable throughout. Trigger on "we should just rewrite it", "migrate off this old framework", "extract a service from the monolith". Do not use for restructuring a single module — see the refactoring skill; for whether to split into services, see the microservices skill.
 metadata:
   category: development
-  version: 1.0.0
+  version: 1.1.0
   tags: [legacy, migration, strangler-pattern, refactoring]
 ---
 
@@ -65,29 +65,40 @@ Replace a legacy system incrementally, keeping it in production the entire time.
 **Strangler routing with shadow comparison:**
 
 ```python
+background: set[asyncio.Task] = set()    # the event loop keeps only weak references
+
 async def get_pricing(request: PricingRequest) -> Pricing:
+    if flags.enabled("pricing.cutover", request.tenant_id):
+        return await pricing_service.calculate(request)     # legacy is no longer called
+
     legacy_result = await legacy_pricing.calculate(request)
 
     if flags.enabled("pricing.shadow", request.tenant_id):
-        try:
-            new_result = await pricing_service.calculate(request)
-            if new_result != legacy_result:
-                logger.warning(
-                    "pricing_mismatch",
-                    extra={"tenant": request.tenant_id,
-                           "legacy": legacy_result.total_cents,
-                           "new": new_result.total_cents},
-                )
-        except Exception:
-            logger.exception("shadow_pricing_failed")  # never affects the response
-
-    if flags.enabled("pricing.cutover", request.tenant_id):
-        return await pricing_service.calculate(request)
+        # In the background, so the user never waits for the new path.
+        task = asyncio.create_task(compare(request, legacy_result))
+        background.add(task)
+        task.add_done_callback(background.discard)
 
     return legacy_result
+
+
+async def compare(request: PricingRequest, legacy_result: Pricing) -> None:
+    try:
+        async with asyncio.timeout(2):
+            new_result = await pricing_service.calculate(request)
+    except Exception:
+        logger.exception("shadow_pricing_failed")
+        return
+    if new_result != legacy_result:
+        logger.warning(
+            "pricing_mismatch",
+            extra={"tenant": request.tenant_id,
+                   "legacy": legacy_result.total_cents,
+                   "new": new_result.total_cents},
+        )
 ```
 
-Shadow mode surfaces every discrepancy on real traffic before a single user is affected by the new path.
+Shadow mode surfaces discrepancies on real traffic before a single user is affected by the new path. Shadow only calls that read. Sending a write to both paths performs it twice.
 
 ## Notes
 

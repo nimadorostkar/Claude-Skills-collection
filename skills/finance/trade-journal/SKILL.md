@@ -3,7 +3,7 @@ name: trade-journal
 description: Use when reviewing trading performance and decisions. Covers what to record, separating process from outcome, identifying real patterns in your own behavior, and turning a review into a rule change. Trigger on "review my trades from last month", "help me set up a trading journal", "i keep losing on the same kind of trade". Do not use for writing the risk rules themselves — see the risk-management skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [journal, review, process, postmortem, discipline]
 ---
 
@@ -63,7 +63,7 @@ Learn from your own decisions rather than from your outcomes. A profitable trade
 **A trade record that permits an honest review:**
 
 ```markdown
-## 2026-06-14 | LONG NVDA | Momentum breakout
+## 2026-06-15 | LONG NVDA | Momentum breakout
 
 **Written at entry, before the outcome.**
 
@@ -82,7 +82,8 @@ Pre-trade gate: PASS (stop set, risk within limit, sector exposure 18%/30%).
 ---
 **Written at exit.**
 
-Exit        : 113.10 on 2026-06-21. Stopped out. -$1,802 (-0.90%).
+Exit        : 112.74 on 2026-06-22. Stopped out, with 0.06 of slippage.
+              -$1,924 (-0.96%).
 
 Process grade: A. The setup met every criterion. The stop was where the thesis
                was invalidated. The size was correct. It was executed as
@@ -99,12 +100,12 @@ Lesson      : NONE. This is what a losing trade taken correctly looks like.
 ```text
 Q2 review: 47 trades.
 
-By outcome:      21 winners, 26 losers. Net +2.1%.
+By outcome:      23 winners, 24 losers. Net +2.1%.
 By process grade: 38 followed the rules, 9 did not.
 
 The finding is in the second line, not the first:
 
-  Rule-following trades (38): +8.4%   win rate 55%   avg R  +0.31
+  Rule-following trades (38): +8.4%   win rate 55%   avg R  +0.22
   Rule-breaking trades   (9): -6.3%   win rate 22%   avg R  -0.70
 
 Every rule-breaking trade shares one characteristic: it was entered within

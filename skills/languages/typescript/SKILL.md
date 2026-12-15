@@ -3,7 +3,7 @@ name: typescript
 description: Use when writing or hardening TypeScript in strict mode. Covers advanced types, discriminated unions, runtime validation at trust boundaries, generics, and removing `any` from an existing codebase. Trigger on "get rid of all the any types", "turn on strict mode in tsconfig", "type inference is failing on this generic", "validate this api response at runtime". Do not use for React component and hook design — see the react skill.
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [typescript, types, strict, zod, generics]
 ---
 
@@ -67,7 +67,7 @@ import { z } from "zod";
 
 const Config = z.object({
   port: z.coerce.number().int().positive(),
-  databaseUrl: z.string().url(),
+  databaseUrl: z.url(),                   // Zod 3: z.string().url()
   logLevel: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -80,7 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: env.LOG_LEVEL,
   });
   if (!parsed.success) {
-    throw new Error(`Invalid configuration:\n${parsed.error.message}`);
+    throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   }
   return parsed.data;
 }

@@ -3,7 +3,7 @@ name: llm-integration
 description: Use when integrating an LLM API into an application. Covers streaming, retries and rate limits, timeouts, caching, fallback across providers, and the production concerns that a tutorial integration ignores. Trigger on "add an llm to our app", "getting 429 rate limit errors from the api", "stream the response to the frontend". Do not use for reducing token spend — see the llm-cost-optimization skill; for parsing JSON from the model, see the structured-output skill.
 metadata:
   category: ai
-  version: 1.0.0
+  version: 1.1.0
   tags: [llm, api, streaming, retries, production]
 ---
 
@@ -55,8 +55,10 @@ Integrate a language model into a production application, where the API is slow,
 - Never call an LLM synchronously inside a request that has a tight latency budget. Stream it, or move it to a job and notify.
 - The model will occasionally return something unusable. Every LLM call needs a defined behavior for "the output was garbage" — usually retry once, then fall back.
 - Set `max_tokens` deliberately. Without it, a runaway generation costs money and time until it hits the model's own limit.
-- Retry on 429 and 5xx. Do not retry on 400 — the request is malformed and will be malformed again.
-- Prompt caching requires a byte-identical prefix. A timestamp or a request ID at the top of the system prompt silently defeats it.
+- Retry on 429 and 5xx. Do not retry on 400, 401, 403, or 404 — the request will fail the same way again.
+- Know what the SDK already retries. Most official SDKs retry 429 and 5xx by default, so a retry loop around one multiplies attempts. Turn one of the two off.
+- Check the stop reason before using the output. A response cut off at `max_tokens` or declined by a safety system is still a 200.
+- Prompt caching requires a byte-identical prefix. A timestamp or a request ID at the top of the system prompt silently defeats it. So does a prefix shorter than the model's minimum, typically 500 to 4,000 tokens.
 - Log the prompt, the response, and the token counts for a sample of calls. When quality degrades, this is the only evidence you will have.
 
 ## Examples
@@ -66,7 +68,7 @@ Integrate a language model into a production application, where the API is slow,
 ```python
 class LLMClient:
     def __init__(self, primary: Provider, fallback: Provider | None = None):
-        self.primary = primary
+        self.primary = primary                 # SDK retries disabled: this class owns them
         self.fallback = fallback
         self.breaker = CircuitBreaker(failure_threshold=5, reset_timeout=30)
 
@@ -104,18 +106,22 @@ class LLMClient:
                 )
                 return result
 
+            # Order matters: in most SDKs every class below subclasses APIError,
+            # so a broad clause placed first would swallow the specific ones.
+            except (BadRequestError, AuthenticationError, PermissionDeniedError, NotFoundError):
+                raise                                 # retrying changes nothing
+
             except RateLimitError as e:
+                if attempt == 2:
+                    break
                 # Honor the server's instruction. Do not invent your own backoff.
                 await asyncio.sleep(e.retry_after or (2 ** attempt) + random.random())
 
-            except (APIError, TimeoutError) as e:
+            except (APIError, TimeoutError):
                 self.breaker.record_failure()
                 if attempt == 2:
                     break
                 await asyncio.sleep((2 ** attempt) + random.random())
-
-            except BadRequestError:
-                raise                                 # malformed: retrying changes nothing
 
         if self.fallback:
             logger.warning("primary_llm_unavailable_using_fallback")
@@ -139,6 +145,6 @@ async def stream_answer(question: str) -> AsyncIterator[str]:
 
 ## Notes
 
-- Prompt caching typically reduces the cost of the cached portion by around 90% and reduces time-to-first-token substantially. A stable, cached system prompt is worth restructuring the code for.
+- Prompt caching typically reduces the cost of the cached portion by 90% or more and reduces time-to-first-token substantially. A stable, cached system prompt is worth restructuring the code for.
 - A circuit breaker matters more for LLM providers than for most dependencies: when they degrade, they degrade for everyone at once, and retrying through a provider-wide incident just adds latency to a certain failure.
 - Cost attribution per tenant is not optional in a multi-tenant product. Without it, one customer's usage pattern can quietly consume the margin on the whole product.

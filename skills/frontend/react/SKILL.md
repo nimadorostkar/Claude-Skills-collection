@@ -3,7 +3,7 @@ name: react
 description: Use when writing or reviewing React. Covers component and state design, hook correctness, memoization that is actually needed, data fetching, and the render behavior behind most React performance problems. Trigger on "component re-renders too much", "state is stale in my useeffect", "do i need usememo here", "where should this state live". Do not use for server components and App Router caching — see the nextjs skill; for mobile, see the react-native skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [react, hooks, state, rendering, performance]
 ---
 
@@ -82,7 +82,7 @@ function Cart({ items }) {
 
 ```jsx
 function OrderList({ status }) {
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ["orders", status],
     queryFn: ({ signal }) => fetchOrders(status, { signal }),
     staleTime: 30_000,
@@ -98,6 +98,6 @@ The manual version needs loading state, error state, cancellation on unmount, a 
 
 ## Notes
 
-- The React Compiler (React 19) auto-memoizes and removes most hand-written `useMemo` and `useCallback`. Do not spend effort on memoization you are about to delete.
+- The React Compiler auto-memoizes and removes the need for most hand-written `useMemo` and `useCallback`. It is a build plugin you enable, not something React 19 turns on. Check whether the project uses it before adding or deleting memoization.
 - Strict Mode in development intentionally double-invokes effects to surface missing cleanup. An effect that breaks under Strict Mode is broken in production too — it just fails less often.
 - `key` on a component is the idiomatic way to reset its state when an identity changes. It is far cleaner than an effect that resets fields.

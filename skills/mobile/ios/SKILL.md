@@ -3,7 +3,7 @@ name: ios
 description: Use when building native iOS applications. Covers SwiftUI architecture, state management, navigation, networking, persistence, background behavior, and App Store submission requirements. Trigger on "structure my swiftui app", "deep links open the wrong screen", "background fetch isn't running". Do not use for Swift language issues like concurrency or optionals — see the swift skill; for signing and rollout, see the mobile-release skill.
 metadata:
   category: mobile
-  version: 1.0.0
+  version: 1.1.0
   tags: [ios, swiftui, mvvm, app-store, swift]
 ---
 
@@ -47,7 +47,7 @@ Build iOS applications with a single source of truth for state, correct lifecycl
 2. **Make navigation data-driven** — `NavigationStack(path:)` with an enumerated route type. Deep linking then becomes "append to the path", not a second navigation system.
 3. **Handle the lifecycle** — Work started in the foreground is suspended when the app is backgrounded. Anything that must complete needs a background task assertion or a background URL session.
 4. **Design for offline** — Assume the network fails. Cache, queue writes, and reconcile. On mobile this is the normal case, not the edge case.
-5. **Prepare for review** — Every permission needs a purpose string that says what the app does with it. A privacy manifest is mandatory. Rejections are almost always about permissions, purchases, or metadata.
+5. **Prepare for review** — Every permission needs a purpose string that says what the app does with it. Declare each required-reason API in a privacy manifest. Rejections are almost always about permissions, purchases, or metadata.
 
 ## Best Practices
 
@@ -63,8 +63,9 @@ Build iOS applications with a single source of truth for state, correct lifecycl
 **Type-safe, deep-linkable navigation:**
 
 ```swift
+// The order list is the root of the stack, so it is not a route. Pushing it
+// would put a second copy on top of the first.
 enum Route: Hashable {
-    case orderList
     case order(id: String)
     case refund(orderID: String)
 }
@@ -77,11 +78,11 @@ final class Router {
         // myapp://orders/ord_123/refund
         guard url.host == "orders" else { return }
         let parts = url.pathComponents.filter { $0 != "/" }
-        guard let orderID = parts.first else { return path = [.orderList] }
+        guard let orderID = parts.first else { return path = [] }
 
         path = parts.contains("refund")
-            ? [.orderList, .order(id: orderID), .refund(orderID: orderID)]
-            : [.orderList, .order(id: orderID)]
+            ? [.order(id: orderID), .refund(orderID: orderID)]
+            : [.order(id: orderID)]
     }
 }
 
@@ -93,7 +94,6 @@ struct AppView: View {
             OrderListView()
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .orderList:            OrderListView()
                     case .order(let id):        OrderDetailView(orderID: id)
                     case .refund(let orderID):  RefundView(orderID: orderID)
                     }
@@ -109,6 +109,6 @@ Deep links reconstruct the full back stack, so the user can navigate up naturall
 
 ## Notes
 
-- A privacy manifest (`PrivacyInfo.xcprivacy`) is required for apps and for many third-party SDKs. A missing one is an automatic rejection at submission.
+- A privacy manifest (`PrivacyInfo.xcprivacy`) must declare why the app uses each required-reason API, and `UserDefaults` is one of them, so nearly every app needs the file. Many common third-party SDKs must ship their own. An upload with an undeclared use is rejected before review.
 - `@Observable` (iOS 17+) invalidates only the views that read the changed property, unlike `ObservableObject`, which invalidates every observer. It is a material performance difference on complex screens.
-- Background URL sessions continue after the app is suspended and even after it is terminated. They are the only reliable way to complete a large upload.
+- Background URL sessions continue after the app is suspended, and after the system terminates it. They are cancelled if the user force-quits the app. They are still the only reliable way to complete a large upload.

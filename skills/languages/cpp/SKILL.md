@@ -3,7 +3,7 @@ name: cpp
 description: Use when writing modern C++ (17/20/23). Covers RAII, smart-pointer ownership, move semantics, ranges, concepts, and eliminating undefined behavior with sanitizers. Trigger on "segfault in my c++ code", "should this be a unique_ptr or shared_ptr", "get rid of the raw new and delete", "asan reports heap-use-after-free".
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [cpp, raii, move-semantics, concepts, sanitizers]
 ---
 
@@ -66,25 +66,23 @@ Write C++ where resources are owned by objects, ownership is visible in the type
 class FileHandle {
 public:
     explicit FileHandle(const std::filesystem::path& path)
-        : file_(std::fopen(path.c_str(), "rb")) {
+        : file_(std::fopen(path.string().c_str(), "rb")) {
         if (!file_) {
             throw std::system_error(errno, std::generic_category(), path.string());
         }
     }
 
-    FileHandle(FileHandle&&) noexcept = default;
-    FileHandle& operator=(FileHandle&&) noexcept = default;
-    FileHandle(const FileHandle&) = delete;
-    FileHandle& operator=(const FileHandle&) = delete;
-
-    ~FileHandle() { if (file_) std::fclose(file_); }
-
-    [[nodiscard]] std::FILE* get() const noexcept { return file_; }
+    [[nodiscard]] std::FILE* get() const noexcept { return file_.get(); }
 
 private:
-    std::FILE* file_;
+    struct Closer {
+        void operator()(std::FILE* file) const noexcept { std::fclose(file); }
+    };
+    std::unique_ptr<std::FILE, Closer> file_;
 };
 ```
+
+This is the rule of zero: `unique_ptr` makes the class move-only and closes the file exactly once, with no destructor or move operations to write. A raw `FILE*` with a hand-written destructor and `= default` moves would copy the pointer and close the file twice.
 
 **Constrained template with concepts:**
 
@@ -92,7 +90,8 @@ private:
 template <std::ranges::input_range R>
     requires std::totally_ordered<std::ranges::range_value_t<R>>
 auto median(R&& range) {
-    std::vector values(std::ranges::begin(range), std::ranges::end(range));
+    std::vector<std::ranges::range_value_t<R>> values;
+    std::ranges::copy(range, std::back_inserter(values));
     if (values.empty()) throw std::invalid_argument("median of empty range");
     auto mid = values.begin() + std::ssize(values) / 2;
     std::ranges::nth_element(values, mid);
@@ -103,5 +102,5 @@ auto median(R&& range) {
 ## Notes
 
 - ASan and TSan cannot be combined in a single build. Run them as separate CI jobs.
-- Copy elision is guaranteed for prvalues since C++17 — returning a local by value costs nothing.
+- Returning a local by value is cheap: compilers elide the copy or fall back to a move. Writing `return std::move(local)` prevents the elision.
 - `shared_ptr` cycles leak. Break them with `weak_ptr` on the back-reference.

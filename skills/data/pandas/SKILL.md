@@ -3,7 +3,7 @@ name: pandas
 description: Use when analyzing or transforming tabular data in Python. Covers vectorized operations, memory-efficient dtypes, correct joins, groupby patterns, and avoiding the silent errors pandas makes easy. Trigger on "pandas is slow", "dataframe runs out of memory", "merge duplicated my rows", "SettingWithCopyWarning". Do not use for data too large for one machine — see the spark skill; for xlsx or csv files as documents, see the spreadsheets skill.
 metadata:
   category: data
-  version: 1.0.0
+  version: 1.1.0
   tags: [pandas, python, dataframe, analysis, polars]
 ---
 
@@ -42,7 +42,7 @@ Transform and analyze tabular data correctly and at speed. Pandas makes it easy 
 
 ## Workflow
 
-1. **Set dtypes at read time** — Reading a CSV without `dtype` gives you `object` columns and `float64` for everything numeric. This is usually a 5-10x memory difference.
+1. **Set dtypes at read time** — Without `dtype`, pandas infers: the ID `007` becomes the integer 7, an integer column with one missing value becomes `float64`, and repeated text takes 5-10x the memory of `category`.
 2. **Vectorize** — Any `for` loop or `iterrows` over a DataFrame should be a vectorized expression, a `groupby`, or a `merge`. `apply` is a loop with better syntax.
 3. **Verify every join** — `merge(..., validate="one_to_many")`. An unvalidated join that is secretly many-to-many silently multiplies your rows, and the resulting totals will be wrong in a way that is hard to notice.
 4. **Aggregate with groupby, not with loops** — And use named aggregation so the output columns are readable.
@@ -51,7 +51,7 @@ Transform and analyze tabular data correctly and at speed. Pandas makes it easy 
 ## Best Practices
 
 - `df.iterrows()` is roughly a hundred times slower than the vectorized equivalent and should essentially never appear in production code.
-- Chained assignment (`df[df.a > 1]["b"] = 0`) may modify a copy and silently do nothing. Use `.loc[]`. In pandas 3.0 copy-on-write makes this an error rather than a silent no-op — which is an improvement.
+- Chained assignment (`df[df.a > 1]["b"] = 0`) does not do what it looks like. In pandas 2 it may modify a copy; in pandas 3 copy-on-write means it never modifies the original, and you get only a `ChainedAssignmentError` warning, not an exception. Use `.loc[]`.
 - A `merge` without `validate=` is a bet that the join keys are unique. When that bet is wrong, you get more rows than you started with and no warning.
 - `category` dtype for a string column with few distinct values can reduce memory by 90% and speeds up groupby substantially.
 - `inplace=True` does not save memory (it usually still copies) and prevents method chaining. It has no advantages.
@@ -93,12 +93,13 @@ enriched = orders.merge(
 ```python
 # Slow (~100x) and easy to get wrong.
 for idx, row in df.iterrows():
-    df.at[idx, "band"] = "high" if row["total_cents"] > 10_000 else "low"
+    df.at[idx, "band"] = band_for(row["total_cents"])
 
-# Vectorized, readable, and it does not mutate while iterating.
+# Vectorized, readable, and it does not mutate while iterating. Bins exclude
+# their left edge, so starting at 0 would turn every zero total into NaN.
 df["band"] = pd.cut(
     df["total_cents"],
-    bins=[0, 10_000, 50_000, float("inf")],
+    bins=[float("-inf"), 10_000, 50_000, float("inf")],
     labels=["low", "mid", "high"],
 )
 
@@ -116,6 +117,7 @@ summary = (
 
 ## Notes
 
-- `observed=True` on a groupby with categorical keys is important: without it, pandas produces a row for every *possible* category combination, including the ones with no data. On two categoricals with many levels this can generate an enormous, mostly empty frame.
+- `observed=True` on a groupby with categorical keys is important on pandas 2, and the default on pandas 3: without it, pandas produces a row for every *possible* category combination, including the ones with no data. On two categoricals with many levels this can generate an enormous, mostly empty frame.
+- Pandas 3 reads text as the `str` dtype, not `object`. Code that tests `dtype == object` to find text columns silently finds none; use `pd.api.types.is_string_dtype`.
 - Polars is typically 5-30x faster than pandas on the same operations, uses less memory, and has a stricter API that catches errors pandas silently permits. For new analysis code on non-trivial data, it is the better default.
 - DuckDB queries Parquet and CSV files directly with SQL, without loading them into memory. For "I need one aggregate from a 20 GB file", it is far simpler than any pandas approach.

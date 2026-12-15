@@ -3,7 +3,7 @@ name: backtesting
 description: Use when testing a trading strategy on historical data. Covers the biases that make a backtest lie, realistic costs, walk-forward validation, and the statistics that distinguish an edge from a coincidence. Trigger on "backtest this strategy", "my backtest looks too good to be true", "why does live trading underperform my backtest". Do not use for testing whether a single signal is statistically significant — see the quantitative-analysis skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [backtesting, validation, overfitting, bias, statistics]
 ---
 
@@ -67,21 +67,23 @@ def backtest(strategy: Strategy, start: date, end: date) -> BacktestResult:
     equity, trades = [], []
 
     for day in trading_days(start, end):
-        # Point-in-time universe: includes everything that was tradable THAT DAY,
-        # including companies that were later delisted or went to zero.
-        universe = universe_as_of(day)
+        # Decide on what was known at the PRIOR close; trade at today's open.
+        # Using today's close both to decide and to fill is the classic
+        # look-ahead error.
+        decision_day = previous_trading_day(day)
 
-        # Point-in-time fundamentals: as reported, on or before this date. Not
-        # as later restated, and never before the filing date.
-        data = fundamentals_as_of(day, universe)
+        # Point-in-time universe: everything that was tradable THEN, including
+        # companies that were later delisted or went to zero.
+        universe = universe_as_of(decision_day)
 
-        # Signals are computed on data available at the CLOSE of the prior day.
-        # Trades execute at the NEXT day's open. Using today's close to decide
-        # and today's close to fill is the classic look-ahead error.
-        signals = strategy.signals(data.shift(1))
+        # Point-in-time data, one row per symbol: as reported on or before that
+        # date. Not as later restated, and never before the filing date. Do not
+        # lag it with .shift(1): the rows are companies, so that would hand each
+        # company its neighbour's numbers.
+        data = fundamentals_as_of(decision_day, universe)
 
-        for signal in signals:
-            fill = next_open(signal.symbol, day)
+        for signal in strategy.signals(data):
+            fill = open_price(signal.symbol, day)
             cost = transaction_cost(
                 price=fill,
                 shares=signal.shares,

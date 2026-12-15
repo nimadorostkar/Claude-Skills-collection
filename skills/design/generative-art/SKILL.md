@@ -3,7 +3,7 @@ name: generative-art
 description: Use when creating algorithmic or generative visual art. Covers composition through code, controlled randomness, colour systems, and building work that is varied without being arbitrary. Trigger on "make some generative art", "draw a procedural pattern in code", "creative coding sketch", "turn this data into an art piece". Do not use for posters or social graphics — see the visual-design skill.
 metadata:
   category: design
-  version: 1.0.0
+  version: 1.1.0
   tags: [generative, algorithmic-art, creative-coding, randomness, canvas]
 ---
 
@@ -78,11 +78,12 @@ function draw(ctx, width, height) {
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, width, height);
 
-  const GRID = 48;
-  const cell = width / GRID;
+  const COLS = 48;
+  const cell = width / COLS;
+  const rows = Math.ceil(height / cell);   // square cells, whatever the page shape
 
-  for (let x = 0; x < GRID; x++) {
-    for (let y = 0; y < GRID; y++) {
+  for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y < rows; y++) {
       // Noise, not random: adjacent cells are RELATED, which is what makes
       // the field read as a structure rather than as static.
       const n = noise2D(x * 0.06, y * 0.06);          // -1..1, spatially coherent
@@ -116,7 +117,8 @@ function draw(ctx, width, height) {
 
 // Print: render at the final resolution, not upscaled.
 // A2 at 300 DPI = 4961 x 7016 px. The grid and line widths scale with `width`,
-// so the same seed produces the same composition at any size.
+// so the same seed produces the same composition at any size with the same
+// proportions. A taller page shows more of the field, not a stretched one.
 ```
 
 ## Notes

@@ -3,7 +3,7 @@ name: spark
 description: Use when building distributed data pipelines with Apache Spark. Covers partitioning, shuffles, skew, joins, caching, and reading the Spark UI to find why a job is slow. Trigger on "spark job is slow", "one task takes forever", "executor out of memory", "too many small files". Do not use for data that fits on one machine — see the pandas skill.
 metadata:
   category: data
-  version: 1.0.0
+  version: 1.1.0
   tags: [spark, distributed, etl, shuffle, skew]
 ---
 
@@ -66,15 +66,16 @@ Write Spark jobs whose cost is understood. Almost all Spark performance problems
 ```python
 from pyspark.sql import functions as F
 
-# Costly: joins the full orders table, then filters. The shuffle moves
-# everything, including the rows about to be discarded.
+# Costly: wrapping the column in a function hides it from the Parquet reader, so
+# every row group is read and decoded. If Spark has no size estimate for
+# customers, it also shuffles both sides for a sort-merge join.
 result = (
     orders.join(customers, "customer_id")
-          .filter(F.col("created_at") >= "2026-01-01")
+          .filter(F.date_format("created_at", "yyyy") == "2026")
           .select("order_id", "segment", "total_cents")
 )
 
-# Better: filter and project first (pushed into the Parquet reader), and
+# Better: compare the bare column, so whole row groups are skipped, and
 # broadcast the small dimension so the large side is never shuffled.
 result = (
     orders
@@ -83,6 +84,8 @@ result = (
       .join(F.broadcast(customers.select("customer_id", "segment")), "customer_id")
 )
 ```
+
+Confirm it in `explain()`: the scan node should list the date under `PushedFilters`, and the join should read `BroadcastHashJoin`. Moving a plain filter above a join by hand changes nothing, because Spark's optimizer already does that.
 
 **Diagnosing and fixing skew:**
 

@@ -3,7 +3,7 @@ name: e2e-playwright
 description: Use when writing end-to-end browser tests with Playwright. Covers resilient locators, auto-waiting, network interception, authentication reuse, parallelization, and eliminating flakiness. Trigger on "write playwright tests", "e2e test is flaky", "replace our cypress suite", "reuse login state in playwright". Do not use for manually checking a feature in a browser — see the web-app-testing skill; for screenshot diffs, see the visual-qa skill.
 metadata:
   category: testing
-  version: 1.0.0
+  version: 1.1.0
   tags: [playwright, e2e, browser, flakiness, automation]
 ---
 
@@ -103,19 +103,31 @@ setup("authenticate", async ({ page }) => {
   await page.context().storageState({ path: ".auth/user.json" });
 });
 
-// playwright.config.ts
-projects: [
-  { name: "setup", testMatch: /auth\.setup\.ts/ },
-  {
-    name: "chromium",
-    dependencies: ["setup"],
-    use: { storageState: ".auth/user.json" },   // every test starts logged in
-  },
-],
 ```
+
+```typescript
+// playwright.config.ts
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  retries: process.env.CI ? 2 : 0,
+  use: { trace: process.env.CI ? "on-first-retry" : "retain-on-failure" },
+  projects: [
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    {
+      name: "chromium",
+      dependencies: ["setup"],
+      use: { storageState: ".auth/user.json" },   // every test starts logged in
+    },
+  ],
+});
+```
+
+`.auth/user.json` holds a live session. Add `.auth/` to `.gitignore`.
 
 ## Notes
 
-- `trace: "on-first-retry"` in the config gives you a full trace — DOM snapshots, network, console — for exactly the runs that failed, at negligible cost. It is the difference between debugging a CI flake in minutes and never diagnosing it.
+- `page.route` intercepts requests the browser makes, and nothing else. If your server calls the payment provider, the mock above never runs and the test hits the real sandbox. Point the server at a stub through its configuration instead.
+- `trace: "on-first-retry"` needs `retries` of at least 1, because without a retry no trace is recorded. With retries off, use `"retain-on-failure"`. Either gives you a full trace — DOM snapshots, network, console — for exactly the runs that failed, at negligible cost. It is the difference between debugging a CI flake in minutes and never diagnosing it.
 - Playwright's auto-waiting covers actionability (visible, enabled, stable, receives events). It does not cover *your* application's asynchronous state — for that, assert on what the user would see.
 - Component testing (Playwright, Vitest browser mode) covers far more ground per second than end-to-end testing. Push tests down the pyramid whenever the coverage is equivalent.

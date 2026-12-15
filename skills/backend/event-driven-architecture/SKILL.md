@@ -3,7 +3,7 @@ name: event-driven-architecture
 description: Use when designing systems around events and message queues. Covers event schema design, delivery guarantees, idempotent consumers, ordering, dead-letter handling, and event sourcing. Trigger on "should we use kafka", "messages are processed twice", "consumer is stuck", "design the event schema". Do not use for a simple task queue of background work — see the background-jobs skill; for whether to split into services, see the microservices skill.
 metadata:
   category: backend
-  version: 1.0.0
+  version: 1.1.0
   tags: [events, kafka, queues, messaging, idempotency]
 ---
 
@@ -68,19 +68,21 @@ async def handle(event: Event, conn: Connection) -> None:
     async with conn.transaction():
         # Insert the marker first. If this event was already processed,
         # the unique constraint rejects it and we skip the side effect.
-        inserted = await conn.execute(
+        # fetchval returns None when no row was inserted; execute would return
+        # the status string "INSERT 0 0", which is truthy.
+        inserted = await conn.fetchval(
             "INSERT INTO processed_events (event_id, consumer) VALUES ($1, $2) "
             "ON CONFLICT DO NOTHING RETURNING 1",
             event.id, CONSUMER_NAME,
         )
-        if not inserted:
+        if inserted is None:
             logger.info("duplicate_event_skipped", extra={"event_id": event.id})
             return
 
         await apply_side_effect(event, conn)   # same transaction as the marker
 ```
 
-The marker and the side effect commit together. Redelivery is a no-op; a crash mid-transaction rolls back both and the message is redelivered cleanly.
+The marker and the side effect commit together. Redelivery is a no-op; a crash mid-transaction rolls back both and the message is redelivered cleanly. This covers database writes only. If the side effect is an HTTP call, pass the event ID as the idempotency key, because the transaction cannot undo it.
 
 ## Notes
 

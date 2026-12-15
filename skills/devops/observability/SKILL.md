@@ -3,7 +3,7 @@ name: observability
 description: Use when instrumenting a system or when an incident cannot be diagnosed from existing telemetry. Covers structured logging, metrics, distributed tracing, SLOs, and alerts that are worth waking someone for. Trigger on "we couldn't tell what happened from the logs", "add tracing to our services", "too many alerts nobody reads". Do not use for SLO targets and error budgets — see the site-reliability skill; for handling a live outage, see the incident-response skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [observability, monitoring, tracing, metrics, slo]
 ---
 
@@ -81,17 +81,23 @@ Instrument a system so that a question you did not anticipate can still be answe
 
 Every field is queryable. "Show me declines for tenant tnt_9f2 in the last hour, grouped by gateway error code" is one query, not a grep.
 
-**A symptom-based alert with a burn rate:**
+**A symptom-based alert on two windows:**
 
 ```yaml
 # Pages only when the error budget is being consumed fast enough to matter.
+# The 1h window proves the burn is real; the 5m window proves it is still
+# happening, so the alert clears within minutes of recovery.
 - alert: CheckoutErrorBudgetBurn
   expr: |
     (
+      sum(rate(http_requests_total{route="/checkout", status=~"5.."}[1h]))
+      / sum(rate(http_requests_total{route="/checkout"}[1h]))
+    ) > (14.4 * 0.001)                     # 14.4x burn against a 99.9% SLO
+    and
+    (
       sum(rate(http_requests_total{route="/checkout", status=~"5.."}[5m]))
       / sum(rate(http_requests_total{route="/checkout"}[5m]))
-    ) > (14.4 * 0.001)                     # 14.4x burn against a 99.9% SLO
-  for: 2m
+    ) > (14.4 * 0.001)
   labels: { severity: page }
   annotations:
     summary: "Checkout is burning its error budget 14x faster than sustainable"
@@ -99,10 +105,10 @@ Every field is queryable. "Show me declines for tenant tnt_9f2 in the last hour,
     dashboard: "https://grafana.example.com/d/checkout"
 ```
 
-A 14.4x burn rate over 5 minutes exhausts a 30-day budget in about two days. That is worth waking someone for. A 2x burn is not.
+A 14.4x burn spends 2% of a 30-day budget in one hour and all of it in about two days. That is worth waking someone for. A 2x burn is not; send it to a ticket, with a longer pair of windows.
 
 ## Notes
 
-- Multi-window, multi-burn-rate alerting (a fast window for severe burns, a slow window for gradual ones) is the standard way to get both fast detection and low noise. A single threshold gives you one or the other.
+- A ratio of two rates returns nothing when there is no traffic, so this alert stays silent when checkout stops receiving requests entirely. Alert on missing traffic separately.
 - OpenTelemetry is now the vendor-neutral standard for traces and metrics. Instrumenting with a vendor SDK locks the instrumentation to the vendor; instrumenting with OTel does not.
 - Logs are the most expensive telemetry per byte and the least structured. If a question can be answered by a metric or a trace, do not answer it with a log search.

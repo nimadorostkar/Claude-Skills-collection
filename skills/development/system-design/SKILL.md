@@ -3,7 +3,7 @@ name: system-design
 description: Use when designing a system or service before implementation. Produces a design covering data model, API surface, failure modes, scaling limits, and the trade-offs that were actually decided. Trigger on "design a system for", "will this hold at 10x traffic", "monolith or microservices". Do not use for recording a decision already made — see the architecture-decisions skill; for cloud network and account layout, see the cloud-architecture skill.
 metadata:
   category: development
-  version: 1.0.0
+  version: 1.1.0
   tags: [system-design, architecture, scalability, trade-offs]
 ---
 
@@ -73,15 +73,16 @@ A design document with:
 Assumption: 2M daily active users, each posting 3 events/day.
 Writes  : 6M events/day = ~70/s average, ~350/s peak (5x).
 Payload : ~1.2 KB/event -> 7.2 GB/day -> 2.6 TB/year raw.
-Reads   : 20:1 read/write -> ~1,400/s peak.
+Reads   : 20:1 read/write -> ~1,400/s average, ~7,000/s peak.
 
 Implication: 350 writes/s is comfortably within a single Postgres primary.
 2.6 TB/year is not — partition by month and move partitions older than
-90 days to object storage. Read load needs a cache in front; at 1,400/s
-with a 90% hit rate the primary sees ~140 reads/s.
+90 days to object storage. Read load needs a cache in front; at 7,000/s
+with a 90% hit rate the primary sees ~700 reads/s.
 
-Ceiling: single primary saturates around 3-5k writes/s. That is ~10x
-current peak, i.e. roughly two years of growth at the current rate.
+Ceiling: single primary saturates around 3-5k writes/s (measure it on your
+hardware). That is ~10x current peak: just over three years of headroom if
+traffic doubles every year.
 ```
 
 ## Notes

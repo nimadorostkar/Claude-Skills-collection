@@ -3,7 +3,7 @@ name: ruby
 description: Use when writing Ruby or working in Rails codebases. Covers idiomatic object design, service objects, ActiveRecord query performance, RSpec structure, and RuboCop-clean style. Trigger on "this rails controller is too fat", "activerecord is doing n+1 queries", "clean up this rspec suite", "rubocop keeps complaining". Do not use for language-agnostic job queue design — see the background-jobs skill.
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [ruby, rails, activerecord, rspec, rubocop]
 ---
 
@@ -72,21 +72,39 @@ class RefundOrder
   end
 
   def call(order:, amount_cents:)
-    return failure("order not refundable") unless order.refundable?
-    return failure("amount exceeds order total") if amount_cents > order.total_cents
+    refund = reserve(order, amount_cents)
+    return failure("amount exceeds the refundable balance") unless refund
 
-    refund = @gateway.refund(order.charge_id, amount_cents)
-    order.update!(refunded_cents: order.refunded_cents + amount_cents)
+    # No transaction is open during the call, and the refund id is the
+    # idempotency key, so a retry cannot refund twice.
+    gateway_id = @gateway.refund(order.charge_id, amount_cents, idempotency_key: refund.id)
+    refund.update!(status: "completed", gateway_id: gateway_id)
     Result.new(success?: true, refund: refund)
-  rescue PaymentGateway::Error => e
+  rescue PaymentGateway::Declined => e
+    refund.update!(status: "failed")
     failure(e.message)
   end
 
   private
 
+  # The row lock makes check-then-insert atomic. Without it, two concurrent
+  # refunds both see the full balance and both succeed.
+  def reserve(order, amount_cents)
+    order.with_lock do
+      next unless order.refundable? && amount_cents.positive?
+
+      already_refunded = order.refunds.where.not(status: "failed").sum(:amount_cents)
+      next if amount_cents > order.total_cents - already_refunded
+
+      order.refunds.create!(amount_cents: amount_cents, status: "pending")
+    end
+  end
+
   def failure(message) = Result.new(success?: false, error: message)
 end
 ```
+
+Only a definite decline marks the refund failed. A timeout propagates and leaves the row `pending`, because the gateway may have processed it; the retry job repeats the call with the same key.
 
 ## Notes
 

@@ -3,7 +3,7 @@ name: supply-chain
 description: Use when assessing dependency and build-pipeline risk. Covers dependency vetting, lockfiles, SBOMs, provenance and signing, pinning CI actions, and responding to a compromised package. Trigger on "is this package safe to add", "npm audit shows vulnerabilities", "pin our github actions", "a dependency was compromised". Do not use for leaked credentials — see the secrets-management skill; for pipeline structure, see the ci-cd skill.
 metadata:
   category: security
-  version: 1.0.0
+  version: 1.1.0
   tags: [supply-chain, dependencies, sbom, provenance, ci]
 ---
 
@@ -46,7 +46,7 @@ Reduce the risk that arrives through your dependencies and your build pipeline �
 2. **Commit the lockfile and install from it** — `npm ci`, `pip install -r requirements.lock`, `cargo --locked`. An install that resolves versions at build time is an install that can pull a compromised patch release.
 3. **Pin CI actions by SHA** — A tag is mutable. A compromised action with `pull_request` write access can exfiltrate every secret in the pipeline.
 4. **Restrict pipeline permissions** — The build job does not need write access to the repository or production credentials. Scope tokens per job.
-5. **Generate an SBOM and scan it** — On every build. Fail on critical vulnerabilities in what you actually ship, not in your dev dependencies.
+5. **Generate an SBOM and scan it** — On every build. Fail on vulnerabilities in what you actually ship, and record each accepted one with a reason and an expiry date.
 6. **Sign and attest** — Sigstore/cosign for the artifact, with a provenance attestation linking it to the commit and the build.
 
 ## Best Practices
@@ -55,6 +55,8 @@ Reduce the risk that arrives through your dependencies and your build pipeline �
 - Install scripts (`postinstall` in npm, `setup.py` in pip) execute arbitrary code at install time, on developer machines and in CI. Disable them where you can (`npm ci --ignore-scripts`) and audit them where you cannot.
 - Every dependency is code you ship and are responsible for. A 200-line utility is usually cheaper to write than to depend on.
 - Typosquatting is real and effective. Check the package name character by character before adding it, especially in a hurry.
+- `npx name` downloads and runs whatever is registered under that name, which may not be the tool you know. Google's OSV-Scanner is not published to npm; the `osv-scanner` package there belongs to someone else. Confirm the official install method in the project's own documentation, then pin it.
+- Wait before adopting a new release. Most malicious versions are found and pulled within days, so a cooldown avoids them at no cost: `min-release-age` (in days) in `.npmrc`, or `minimumReleaseAge` (in minutes) in pnpm. Make an exception for a security fix you need.
 - A CI job that can both read a secret and reach the internet can exfiltrate that secret. Minimize the jobs that hold production credentials.
 - Automated dependency-update PRs are good, but merging them without review is how a compromised patch release reaches production automatically.
 
@@ -63,11 +65,25 @@ Reduce the risk that arrives through your dependencies and your build pipeline �
 **Pipeline hardening — pinned, scoped, and scanned:**
 
 ```yaml
+on:
+  push:
+    branches: [main]
+
 permissions:
   contents: read              # the default is often write-all. It should not be.
 
 jobs:
+  scan:
+    # Fails on any known vulnerability in the lockfile. Accept one by adding it
+    # to osv-scanner.toml with a reason and an ignoreUntil date.
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932  # v2.7.1
+    permissions:
+      actions: read
+      contents: read
+      security-events: write  # uploads the findings to code scanning
+
   build:
+    needs: scan
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -75,21 +91,27 @@ jobs:
       attestations: write
     steps:
       # Pinned by SHA. A tag can be moved by an attacker who compromises the action.
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - run: npm ci --ignore-scripts        # lockfile, no arbitrary install-time code
 
-      - name: Generate SBOM
-        run: npx @cyclonedx/cyclonedx-npm --output-file sbom.json
+      - name: Build the artifact
+        run: |
+          npm run build
+          tar -czf app.tar.gz dist
 
-      - name: Fail on critical vulnerabilities in shipped dependencies
-        run: npx osv-scanner --lockfile=package-lock.json --fail-on-severity=critical
+      # A devDependency, so the lockfile pins it. --no-install refuses to
+      # download anything that is not already there.
+      - name: Generate SBOM for shipped dependencies
+        run: npx --no-install cyclonedx-npm --omit dev --output-file sbom.json
 
       - name: Sign the artifact and attest its provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: dist/app.tar.gz
+          subject-path: app.tar.gz
 ```
+
+An attestation protects nobody until something checks it. Verify before deploying: `gh attestation verify app.tar.gz --repo owner/repo`.
 
 **Vetting a dependency before it enters the tree:**
 

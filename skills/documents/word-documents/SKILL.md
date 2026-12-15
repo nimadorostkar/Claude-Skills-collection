@@ -3,7 +3,7 @@ name: word-documents
 description: Use when creating, reading, or editing Word documents (.docx). Covers document generation with styles and structure, extracting content, find-and-replace, tracked changes, and templates. Trigger on "generate a word document", "find and replace in this docx", "fill this word template", "accept the tracked changes". Do not use for converting a docx to Markdown or PDF — see the document-conversion skill.
 metadata:
   category: documents
-  version: 1.0.0
+  version: 1.1.0
   tags: [docx, word, documents, templates, reports]
 ---
 
@@ -45,9 +45,9 @@ Produce and manipulate `.docx` files programmatically, with real styles and stru
 ## Workflow
 
 1. **Use styles, never direct formatting** — A heading is `Heading 1`, not 18pt bold. Styles produce a navigable document, a working table of contents, and a document that can be restyled in one operation.
-2. **Start from a template when the house style matters** — Load the organization's `.dotx` or a reference `.docx` and write into its styles rather than recreating them.
+2. **Start from a template when the house style matters** — Load a reference `.docx` and write into its styles rather than recreating them. `python-docx` refuses a `.dotx`; save the organization's template as `.docx` in Word first.
 3. **Structure before content** — Headings, then the body. The outline is what makes a long document usable.
-4. **Preserve formatting when editing** — A naive find-and-replace on the XML destroys runs. Replace within runs, and handle text split across runs.
+4. **Preserve formatting when editing** — To fill placeholders or replace text, run `scripts/replace_text.py`. It finds text split across runs and leaves the surrounding formatting alone.
 5. **Verify the output** — Open it. A `.docx` that a library writes without error can still be malformed in ways Word will complain about.
 
 ## Best Practices
@@ -65,7 +65,6 @@ Produce and manipulate `.docx` files programmatically, with real styles and stru
 
 ```python
 from docx import Document
-from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 # Start from the house template so styles already exist and match.
@@ -105,26 +104,20 @@ doc.save("output/q2-review.docx")
 
 **Find-and-replace that survives split runs:**
 
-```python
-def replace_text(paragraph, old: str, new: str) -> None:
-    """Word splits text across runs at formatting boundaries. A naive
-    run-by-run replace misses any match that spans a boundary — which is
-    most of them, in a real document."""
-    full_text = "".join(run.text for run in paragraph.runs)
-    if old not in full_text:
-        return
-
-    replaced = full_text.replace(old, new)
-
-    # Write the result into the first run and clear the rest, preserving the
-    # first run's formatting for the whole paragraph.
-    paragraph.runs[0].text = replaced
-    for run in paragraph.runs[1:]:
-        run.text = ""
+```bash
+python scripts/replace_text.py contract.docx contract-acme.docx \
+  --set '{{client}}=Acme Ltd' \
+  --set '{{start_date}}=14 July 2026'
+#    3  {{client}}
+#    1  {{start_date}}
 ```
+
+It covers the body, tables, text boxes, headers, footers, and notes, and copies everything else through untouched. If a key is missing it exits 1 and writes nothing, so a misspelled placeholder cannot reach the client.
+
+Do not join a paragraph's runs, replace, and write the result back into the first run. The text comes out right, and every bold word, link, and colour in the paragraph is lost.
 
 ## Notes
 
 - The split-run problem is the most common source of "my find-and-replace only worked sometimes". A placeholder like `{{name}}` is frequently stored as `{{`, `nam`, `e}}` across three runs because of an autocorrect or a spellcheck boundary.
-- `.dotx` templates preserve styles, headers, footers, and page setup. Loading one is nearly always better than building a document's styling from scratch.
+- A template document carries styles, headers, footers, and page setup. Loading one is nearly always better than building a document's styling from scratch.
 - If the output will be converted to PDF, verify the conversion — fonts that are not embedded will be substituted, and the layout will shift.

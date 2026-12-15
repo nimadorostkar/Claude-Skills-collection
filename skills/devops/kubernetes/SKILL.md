@@ -3,7 +3,7 @@ name: kubernetes
 description: Use when deploying to or debugging Kubernetes. Covers workload configuration, resource requests and limits, probes, rollout strategy, networking, and the failure modes that produce CrashLoopBackOff and OOMKilled. Trigger on "pod keeps restarting", "pod stuck in crashloopbackoff", "container got oomkilled". Do not use for Dockerfile and image problems — see the containers skill; for DNS or TLS failures outside the cluster, see the network-troubleshooting skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [kubernetes, k8s, containers, deployment, debugging]
 ---
 
@@ -54,6 +54,7 @@ Deploy workloads that survive node failures, scale predictably, and fail visibly
 - A CPU limit throttles; a memory limit kills. Setting a CPU limit equal to the request wastes burst capacity for no reliability gain — in most cases, set CPU requests and omit CPU limits.
 - Memory limits should be set. Without one, a leaking pod takes the whole node with it.
 - A liveness probe that hits a dependency will restart your pod when the *dependency* is down, converting a partial outage into a total one. Liveness checks the process; readiness checks the dependencies.
+- Keep readiness to what a pod cannot serve anything without. When every replica shares a dependency and it fails, they all go unready together, and users get connection errors instead of your degraded response.
 - `imagePullPolicy: Always` with a `:latest` tag makes rollbacks impossible. Pin an immutable digest or a version tag.
 - Never store secrets in a ConfigMap. Use a Secret, and preferably an external secret store.
 - `kubectl exec` into a distroless container will fail. Use `kubectl debug` with an ephemeral container.
@@ -69,11 +70,15 @@ metadata:
   name: orders-api
 spec:
   replicas: 3
+  selector:
+    matchLabels: { app: orders-api }                    # must match the pod labels below
   strategy:
     rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # never dip below capacity
   template:
+    metadata:
+      labels: { app: orders-api }                       # the PDB and Service select on this
     spec:
-      terminationGracePeriodSeconds: 45                 # > the longest in-flight request
+      terminationGracePeriodSeconds: 45                 # > preStop + the longest request
       containers:
         - name: api
           image: registry.example.com/orders-api@sha256:9f2c...   # immutable
@@ -93,8 +98,7 @@ spec:
             failureThreshold: 3
           lifecycle:
             preStop:
-              exec:
-                command: ["sleep", "10"]                 # let the LB deregister first
+              sleep: { seconds: 10 }                     # let the LB deregister first
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -119,5 +123,6 @@ kubectl describe pod orders-api-7d4f -n prod | sed -n '/Events/,$p'
 ## Notes
 
 - The `preStop` sleep is not superstition: the endpoint removal and the SIGTERM race each other. Sleeping for a few seconds lets the load balancer stop sending traffic before the process starts shutting down.
+- The built-in `sleep` action needs Kubernetes 1.30 or later. The older `exec: command: ["sleep", "10"]` runs inside the container, so on a distroless image it fails and the pod gets no delay at all.
 - `readinessProbe` failing removes the pod from the Service but does not restart it — which is exactly right when a dependency is temporarily unavailable.
 - Vertical Pod Autoscaler in recommendation mode is the fastest way to discover what your requests should actually be, without letting it change them for you.

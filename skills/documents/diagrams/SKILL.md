@@ -3,7 +3,7 @@ name: diagrams
 description: Use when creating technical diagrams as code. Covers Mermaid for architecture, sequence, and flow diagrams, choosing the right diagram type, and keeping diagrams accurate as the system changes. Trigger on "draw an architecture diagram", "make a mermaid sequence diagram", "diagram this request flow". Do not use for designing the architecture itself — see the system-design skill.
 metadata:
   category: documents
-  version: 1.0.0
+  version: 1.1.0
   tags: [mermaid, diagrams, architecture, documentation, visualization]
 ---
 
@@ -68,31 +68,31 @@ sequenceDiagram
     participant Q as Outbox → SQS
 
     C->>API: POST /orders (Idempotency-Key)
-    API->>DB: BEGIN; check idempotency key
-    alt key already seen
-        DB-->>API: existing response
+    API->>DB: INSERT order (key, status=PENDING), COMMIT
+    alt key already exists
+        DB-->>API: existing order
         API-->>C: 200 (replayed, no double charge)
-    else new request
-        API->>P: authorize(amount)
+    else new order
+        Note over API,DB: No transaction is open during the payment call.
+        API->>P: authorize(amount, Idempotency-Key)
         alt authorized
             P-->>API: 200 auth_id
-            API->>DB: INSERT order + INSERT outbox(order.placed); COMMIT
+            API->>DB: UPDATE order PAID + INSERT outbox(order.placed), COMMIT
             API-->>C: 201 Created
             Q->>Q: relay publishes order.placed
         else declined
             P-->>API: 402 card_declined
-            API->>DB: ROLLBACK
+            API->>DB: UPDATE order DECLINED
             API-->>C: 402 Payment Required
         else timeout (the case that actually hurts)
             P--xAPI: no response after 5s
-            API->>DB: ROLLBACK
-            API-->>C: 503 + Retry-After
-            Note over API,P: The charge may or may not have succeeded.<br/>Reconciliation job resolves it against the<br/>gateway within 15 minutes.
+            API-->>C: 202 Accepted (order still PENDING)
+            Note over API,P: The charge may or may not have succeeded.<br/>The PENDING row is the record that lets the<br/>reconciliation job ask the gateway which.
         end
     end
 ```
 
-The timeout branch is the one worth diagramming. Everyone understands the happy path.
+The timeout branch is the one worth diagramming. Everyone understands the happy path. Drawing it exposes the design question: had the order been written only after the payment, or rolled back on timeout, nothing would remain to reconcile.
 
 **A flowchart with labelled edges and a visible trust boundary:**
 
@@ -122,4 +122,5 @@ flowchart LR
 
 - Every arrow here is labelled with what actually crosses it. The unlabelled version of this diagram — the same boxes, plain arrows — conveys roughly a tenth as much.
 - Mermaid renders natively on GitHub, GitLab, and most documentation platforms. A diagram in a Markdown file is reviewed in the pull request alongside the code it describes, which is the only mechanism that keeps diagrams true.
+- A semicolon ends a statement in Mermaid, so one inside a message or a label breaks the whole diagram, and the page shows a parse error in its place. Use a comma. Render every diagram before committing it.
 - For a diagram that must be pixel-precise or heavily styled, Mermaid will frustrate you. Use it for the 95% of diagrams where accuracy and maintainability matter more than aesthetics.

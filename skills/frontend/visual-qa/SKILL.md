@@ -3,7 +3,7 @@ name: visual-qa
 description: Use when verifying that a UI renders correctly. Covers visual regression testing, responsive checks across breakpoints, cross-browser verification, and screenshot-based review of an implementation against a design. Trigger on "does this match the figma", "set up screenshot tests", "layout breaks on mobile", "looks wrong in safari". Do not use for exploratory behavior testing — see the web-app-testing skill; for design critique, see the ui-review skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [visual-testing, regression, screenshots, responsive, qa]
 ---
 
@@ -104,6 +104,6 @@ test("long customer name does not overflow the card", async ({ page }) => {
 
 ## Notes
 
-- `page.clock` (Playwright 1.45+) freezes both `Date` and timers, which is what makes relative timestamps ("2 hours ago") stable in screenshots.
+- `page.clock.setFixedTime` (Playwright 1.45+) freezes `Date` and leaves timers running, which is what makes relative timestamps ("2 hours ago") stable while the page still loads normally. For a component driven by timers, such as a countdown or carousel, use `clock.install` and then `clock.pauseAt`.
 - Storybook plus a visual-testing runner gives you every component state in isolation, which is far cheaper to screenshot than navigating the real application into each state.
 - Visual tests are not a substitute for accessibility testing. A screenshot cannot tell you the contrast is 2.1:1.

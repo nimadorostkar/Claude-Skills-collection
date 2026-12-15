@@ -3,7 +3,7 @@ name: realtime-websockets
 description: Use when building realtime features with WebSockets or Server-Sent Events. Covers protocol choice, connection lifecycle, reconnection and backfill, scaling across instances, and backpressure. Trigger on "add live updates", "websocket keeps disconnecting", "websockets or sse", "scale socket.io across servers". Do not use for message queues between backend services — see the event-driven-architecture skill.
 metadata:
   category: backend
-  version: 1.0.0
+  version: 1.1.0
   tags: [websockets, sse, realtime, scaling, backpressure]
 ---
 
@@ -64,30 +64,58 @@ Build realtime features that behave correctly when the connection drops — whic
 
 ```typescript
 // Client
-const ws = new WebSocket(`${URL}?resume_from=${lastSeq ?? ""}`);
+let lastSeq: number | null = null;
 
-ws.onmessage = (e) => {
-  const msg = JSON.parse(e.data);
-  if (msg.seq !== lastSeq + 1 && lastSeq !== null) {
-    // Gap detected: the server could not replay. Resynchronize from scratch.
-    return resyncFromSnapshot();
+function connect() {
+  const url = new URL(SOCKET_URL);
+  if (lastSeq !== null) url.searchParams.set("resume_from", String(lastSeq));
+  const ws = new WebSocket(url);
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "resync_required" || lastSeq === null) return void resync(ws);
+    if (msg.seq <= lastSeq) return;                    // duplicate from the replay
+    if (msg.seq !== lastSeq + 1) return void resync(ws); // gap: never apply past it
+    lastSeq = msg.seq;
+    apply(msg);
+  };
+
+  ws.onopen = () => backoff.reset();
+  ws.onclose = () => setTimeout(connect, backoff.next()); // exponential + jitter
+}
+
+// The snapshot carries the sequence number it was taken at. Reconnecting from
+// there lets the server replay whatever was published while it was loading.
+async function resync(ws: WebSocket) {
+  ws.onmessage = ws.onclose = null;
+  ws.close();
+  try {
+    const snapshot = await fetchSnapshot();
+    render(snapshot);
+    lastSeq = snapshot.seq;
+    connect();
+  } catch {
+    setTimeout(connect, backoff.next());
   }
-  lastSeq = msg.seq;
-  apply(msg);
-};
-
-ws.onclose = () => scheduleReconnect(backoff.next()); // exponential + jitter
+}
 ```
 
 ```typescript
-// Server: replay bounded, or instruct a full resync
-const from = Number(url.searchParams.get("resume_from"));
-const gap = currentSeq - from;
+// Server: replay bounded, or instruct a full resync.
+// Start buffering live messages before reading the head of the log, or a message
+// published between the two is neither replayed nor delivered.
+const live = bufferLiveMessages(socket);
+const head = await log.headSeq();
 
-if (Number.isFinite(from) && gap > 0 && gap <= MAX_REPLAY) {
-  for (const msg of await log.range(from + 1, currentSeq)) send(socket, msg);
+// Number("") and Number(null) are both 0, so test the string before converting.
+const raw = url.searchParams.get("resume_from");
+const from = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
+
+if (from === null || from > head || head - from > MAX_REPLAY) {
+  send(socket, { type: "resync_required" });
 } else {
-  send(socket, { type: "resync_required", seq: currentSeq });
+  for (const msg of await log.range(from + 1, head)) send(socket, msg); // none if up to date
+  live.flush({ after: head });
 }
 ```
 

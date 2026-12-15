@@ -17,9 +17,13 @@ that silently never loads.
 from __future__ import annotations
 
 import argparse
+import ast
+import json
 import re
 import sys
+import textwrap
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     import yaml
@@ -60,14 +64,94 @@ FORBIDDEN = [
      "unfinished text"),
 ]
 
-FENCE_RE = re.compile(r"^```.*?^```", re.M | re.S)
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,})([^`]*)$")
+BUNDLED_DIRS = ("scripts", "references", "assets")
+# A backticked path, optionally with arguments: `scripts/replace_text.py in out`.
+BUNDLED_REF = re.compile(rf"`((?:{'|'.join(BUNDLED_DIRS)})/[^\s`]+)")
+
+
+class Block(NamedTuple):
+    lang: str
+    line: int
+    code: str
+
+
+def split_code(text: str) -> tuple[str, list[Block], int | None]:
+    """Separate prose from fenced code, the way a Markdown renderer does.
+
+    A fence closes only on a line of at least as many backticks, so a Markdown
+    example that itself contains a fence must open with four. Returns the prose,
+    the blocks, and the line of a fence that is never closed, if there is one.
+    """
+    prose: list[str] = []
+    blocks: list[Block] = []
+    fence, lang, start, code = "", "", 0, []
+
+    for number, line in enumerate(text.splitlines(), 1):
+        if fence:
+            closing = line.strip()
+            if len(closing) >= len(fence) and not closing.strip("`"):
+                blocks.append(Block(lang, start, "\n".join(code) + "\n"))
+                fence = ""
+            else:
+                code.append(line)
+        elif m := FENCE_OPEN.match(line):
+            fence, lang, start, code = m.group(1), m.group(2).strip(), number, []
+        else:
+            prose.append(line)
+
+    return "\n".join(prose), blocks, start if fence else None
 
 
 def strip_code(text: str) -> str:
     """Remove fenced code blocks. Their contents are illustrative — a `##` inside
     a Markdown example is not a section, and a relative link inside one is not a
     link the repository has to resolve."""
-    return FENCE_RE.sub("", text)
+    return split_code(text)[0]
+
+
+def check_syntax(block: Block) -> str | None:
+    """The syntax error in a Python, JSON, or YAML example, if it has one."""
+    try:
+        if block.lang == "python":
+            ast.parse(textwrap.dedent(block.code))
+        elif block.lang == "json":
+            json.loads(block.code)
+        elif block.lang in ("yaml", "yml"):
+            # Compose, not load: an example may use tags such as !GetAtt.
+            list(yaml.compose_all(block.code, Loader=yaml.SafeLoader))
+    except (SyntaxError, ValueError, yaml.YAMLError) as e:
+        return " ".join(str(e).split())[:120]
+    return None
+
+
+def check_bundled(path: Path, prose: str, blocks: list[Block]) -> list[str]:
+    """Files a skill ships and files it names must be the same set.
+
+    A file the body never mentions is never read; a path that does not exist
+    sends the agent looking for it.
+    """
+    rel, folder = path.relative_to(ROOT), path.parent
+    shipped = [f for d in BUNDLED_DIRS for f in sorted((folder / d).rglob("*"))
+               if f.is_file() and "__pycache__" not in f.parts and f.name != ".DS_Store"]
+    if not shipped:
+        return []  # any such path is an illustration, or belongs to the user's project
+
+    errors = [f"{rel}: names `{ref}`, which does not exist"
+              for ref in sorted(set(BUNDLED_REF.findall(prose))) if not (folder / ref).exists()]
+
+    everything = prose + "".join(b.code for b in blocks)
+    for file in shipped:
+        name = file.relative_to(folder).as_posix()
+        if name not in everything and not file.name.startswith("test_"):
+            errors.append(f"{rel}: ships `{name}` but never mentions it")
+        if file.suffix == ".py":
+            try:
+                ast.parse(file.read_text(encoding="utf-8"))
+            except SyntaxError as e:
+                errors.append(f"{file.relative_to(ROOT)}: {e}")
+    return errors
+
 
 EMOJI = re.compile(
     "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F1E6-\U0001F1FF←-⇿⬀-⯿]"
@@ -143,7 +227,19 @@ def check(path: Path, known: set[str]) -> list[str]:
     elif bad := [x for x in tags if not isinstance(x, str) or x != x.lower()]:
         errors.append(f"{rel}: tags must be lowercase strings: {bad}")
 
-    prose = strip_code(body)
+    prose, blocks, unclosed = split_code(body)
+    offset = text[: len(text) - len(body)].count("\n")  # report lines of the file, not the body
+
+    # --- code --------------------------------------------------------------
+    if unclosed is not None:
+        errors.append(f"{rel}:{unclosed + offset}: code fence is never closed")
+    for block in blocks:
+        where = f"{rel}:{block.line + offset}"
+        if not block.lang:
+            errors.append(f"{where}: code fence has no language (use `text` for plain output)")
+        if problem := check_syntax(block):
+            errors.append(f"{where}: {block.lang} example does not parse: {problem}")
+    errors.extend(check_bundled(path, prose, blocks))
 
     # --- sections ----------------------------------------------------------
     found = re.findall(r"^## (.+)$", prose, re.M)
@@ -194,7 +290,6 @@ def check_docs() -> list[str]:
             continue  # the template is full of illustrative placeholders
         errors.extend(broken_links(path, strip_code(path.read_text(encoding="utf-8"))))
     return errors
-
 
 
 def main() -> int:

@@ -6,23 +6,47 @@ All notable changes to this repository are recorded here. The format follows [Ke
 
 A skill's guidance is an interface. Changing what a skill tells an agent to do is a breaking change for anyone whose workflow depends on it, and it is versioned as one.
 
-
-
+## [Unreleased]
 
 ### Added
 
+- **Bundled scripts, each with tests that run in CI.**
+  - `hooks`: `guard_destructive.py` blocks destructive commands, and `format_on_write.py` formats edited files.
+  - `word-documents`: `replace_text.py` fills placeholders that Word has split across runs, without losing formatting.
+  - `file-organization`: `quarantine.py` finds duplicates, moves files aside, and restores them from a manifest.
+- `database-performance`: references for reading execution plans and for diagnosing locks.
+- `scripts/validate.py` now rejects `python`, `json`, and `yaml` examples that do not parse, fences that are unclosed or have no language, and bundled files that the skill never mentions or names but does not ship. `scripts/test_validate.py` tests it.
 - **Claude Code plugin marketplace.** `.claude-plugin/marketplace.json` publishes each category as a plugin: `/plugin install backend --marketplace nimadorostkar/Claude-Skills-collection`.
 - `scripts/build_index.py`, which generates `docs/catalog.md`, `categories/*.md`, and the marketplace from the skills. CI fails if they are stale.
 - Issue templates for a skill that does not trigger and for wrong guidance, and a pull request template with the before/after evidence checklist.
 
 ### Changed
 
+- **Outdated guidance replaced**, in these skills among others:
+  - `angular`: `OnPush` and zoneless are the defaults. `react-native`: FlashList 2 and the new architecture.
+  - `pandas`: version 3 copy-on-write. `django`: 6.x constraints. `typescript` and `mcp-server`: Zod 4.
+  - `terraform`: native S3 locking instead of DynamoDB. `aws-cdk`: `logGroup` instead of `logRetention`. `kubernetes`: the built-in `sleep` hook.
+  - `secrets-management`: current `gitleaks` and `trufflehog` commands.
+- CI actions are pinned by SHA, and CI runs the tests for the validator and the bundled scripts.
 - **Every description now carries trigger phrasings and a boundary.** All 137 gain a `Trigger on "…"` sentence in the user's own words and, where a neighbour is confusable, `Do not use for … — see the … skill`, as `docs/standards.md` has always required. The first two sentences of each are unchanged.
 - `scripts/validate.py` parses frontmatter as real YAML and now also checks name format and length, description length and placeholders, that every `see the … skill` boundary names a real skill, tag count and case, and links in the README, docs, category indexes, and examples.
 - Installation instructions lead with the plugin route; clone URLs point at the actual repository.
 
 ### Fixed
 
+- **Examples that caused the failure they warned about:**
+  - `aws-serverless` marked an event processed before doing the work, so a failed event was lost on retry.
+  - `cpp` closed a file handle twice after a move.
+  - `ruby` and `spring-boot` could refund more than the order total.
+  - `caching` could release a lock that another caller held.
+  - `backtesting` shifted data between companies rather than between days.
+  - `word-documents` removed a paragraph's formatting on replace.
+  - `containers` had trailing comments, which Dockerfiles do not support.
+  - `shell` had a cleanup trap that referred to a variable out of scope.
+- **`supply-chain` ran `npx osv-scanner`, which is not Google's scanner.** That npm name belongs to a third party. It now uses the official action.
+- **Numbers that did not match their own inputs**, in `quantitative-analysis`, `options-strategy`, `portfolio-review`, `trade-journal`, `product-analysis`, `brand-guidelines`, `system-design`, `simple-design`, `cloud-architecture`, and `aws-cost-optimization`.
+- `diagrams`: the main sequence diagram did not render, because of a semicolon in a message.
+- `categories/design.md` was stale, which failed the index check on `main`.
 - `network-troubleshooting` had invalid YAML frontmatter — an unquoted `: ` in its description — so agents that parse frontmatter strictly could not load it.
 
 ## [1.0.0] — 2026-07-14

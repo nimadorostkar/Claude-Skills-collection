@@ -3,7 +3,7 @@ name: options-strategy
 description: Use when analyzing or constructing an options position. Covers the greeks in practical terms, implied volatility and its term structure, common structures and their true risk, and assignment and expiration mechanics. Trigger on "should i sell puts or buy calls here", "is iv too high to buy this option", "what happens if my short call gets assigned". Do not use for deciding how much capital to commit — see the position-sizing skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [options, greeks, volatility, spreads, risk]
 ---
 
@@ -65,45 +65,56 @@ Construct and analyze options positions with an accurate view of what is actuall
 ```text
 Situation: earnings in 2 days. You expect a large move.
 
-Stock at $100. The 30-day at-the-money straddle costs $8.00.
-Implied volatility: 68% (its 52-week range is 24%-71%).
-
-The market has priced a ±8% move. For the long straddle to profit, the stock
-must move MORE than 8%.
+Stock at $100. Implied volatility: 68% (its 52-week range is 24%-71%).
+The 30-day at-the-money straddle costs $15.53.
 
 After the announcement, IV collapses to ~30% regardless of the direction of
 the move — the uncertainty that justified 68% has been resolved.
 
-Outcome if the stock moves 6% (a large move, and you were directionally right):
-  Intrinsic value gained : ~$6.00
-  Value lost to IV crush : ~$7.20   (vega ~0.18 x 38 vol points)
-  Net                    : approximately -$1.20 per share. A loss.
+What the straddle is worth the next day, with 28 days left and IV at 30%:
 
-You predicted the direction, the stock moved substantially, and you lost money.
-This is the standard outcome of buying options into earnings and it surprises
-people every quarter.
+  Stock unchanged : $ 6.63    -$8.90
+  Stock moves  6% : $ 8.44    -$7.09
+  Stock moves 12% : $12.70    -$2.83
+  Break-even      : a move of about 15%
 
-The structure that expresses "large move" without paying for elevated IV is a
-calendar or a diagonal — long the far-dated option (less vega-sensitive to the
-front-month crush), short the front. Or simply take a stock position.
+(Black-Scholes, zero rates, an upward move. Reprice it for your own case.)
+
+You predicted a large move, a 12% move happened overnight, and you lost 18% of
+what you paid. This is a common outcome of buying options into earnings and it
+surprises people every quarter.
+
+Match the structure to the view:
+  - "It moves more than the market has priced" : the long straddle is the trade,
+    and the bar is ~15%, not "a large move".
+  - "It goes up, and I do not want to pay for IV" : a call debit spread. The
+    short leg loses value in the crush too, and the gain is capped.
+  - "It moves less than the market expects" : a calendar, short the front month
+    and long a later one. It loses on a large move in either direction.
 ```
 
 **Computing the real risk, not the imagined one:**
 
 ```python
 def position_risk(legs: list[OptionLeg], underlying: float) -> RiskProfile:
-    prices = np.linspace(underlying * 0.5, underlying * 1.5, 400)
+    """For legs that share one expiry. payoff_at_expiry includes the premium and
+    the sign and size of the leg, in dollars."""
+    # P&L at expiry is a straight line between strikes, so the extremes are at
+    # zero, at a strike, or at infinity. A grid from 0.5x to 1.5x spot misses
+    # the worst case of a short put, which is the stock going to zero.
+    strikes = sorted({leg.strike for leg in legs})
+    prices = np.array([0.0, *strikes, max(strikes[-1], underlying) * 2])
     pnl = np.array([sum(leg.payoff_at_expiry(p) for leg in legs) for p in prices])
 
-    has_naked_short_call = any(
-        leg.is_short and leg.is_call and not _is_covered(leg, legs) for leg in legs
-    )
+    # Above the highest strike only calls (and stock) still move.
+    slope_at_infinity = pnl[-1] - pnl[-2]
+    unbounded_loss = slope_at_infinity < 0
 
     return RiskProfile(
-        max_gain=float(pnl.max()),
+        max_gain=float("inf") if slope_at_infinity > 0 else float(pnl.max()),
 
         # This is the number people get wrong.
-        max_loss=float("-inf") if has_naked_short_call else float(pnl.min()),
+        max_loss=float("-inf") if unbounded_loss else float(pnl.min()),
 
         breakevens=[float(p) for p in _zero_crossings(prices, pnl)],
         net_debit=sum(leg.cost for leg in legs),
@@ -114,9 +125,9 @@ def position_risk(legs: list[OptionLeg], underlying: float) -> RiskProfile:
         net_vega=sum(leg.vega * leg.quantity * 100 for leg in legs),
 
         warning=(
-            "UNBOUNDED LOSS: this position contains a naked short call. There is "
+            "UNBOUNDED LOSS: this position is net short calls. There is "
             "no maximum loss. Do not size this as if there were."
-            if has_naked_short_call else None
+            if unbounded_loss else None
         ),
     )
 ```

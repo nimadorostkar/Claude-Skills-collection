@@ -3,7 +3,7 @@ name: accessibility
 description: Use when auditing or building accessible interfaces. Covers WCAG 2.2 AA conformance, semantic HTML, keyboard navigation, screen-reader behavior, focus management, and contrast. Trigger on "is this accessible", "screen reader doesn't announce this", "can't reach the menu with the keyboard", "fix the axe findings". Do not use for visual design critique — see the ui-review skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [accessibility, a11y, wcag, aria, keyboard]
 ---
 
@@ -65,24 +65,25 @@ Make interfaces usable without a mouse, without sight, and without perfect colou
 ```tsx
 function Modal({ open, onClose, title, children }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();             // a fixed id collides when two modals are mounted
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open) dialog.showModal();      // native focus trap + inert background + Esc handling
-    else dialog.close();
+    if (open && !dialog.open) dialog.showModal();  // focus trap, inert background, Esc
+    if (!open && dialog.open) dialog.close();
   }, [open]);
 
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => { if (e.target === dialogRef.current) onClose(); }}
     >
-      <h2 id="modal-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       {children}
-      <button onClick={onClose}>Close</button>
+      <button type="button" onClick={onClose}>Close</button>
     </dialog>
   );
 }
@@ -106,5 +107,5 @@ The native `<dialog>` element with `showModal()` provides the focus trap, backgr
 ## Notes
 
 - Automated tools detect roughly 30-40% of WCAG issues. A clean axe report is a starting point, not a conformance claim.
-- WCAG 2.2 added target size (2.5.8, 24×24 CSS pixels minimum) and focus appearance criteria. Interfaces that passed 2.1 may fail 2.2 on small icon buttons.
+- WCAG 2.2 AA added target size (2.5.8, 24×24 CSS pixels minimum), focus not obscured (2.4.11), dragging alternatives (2.5.7), and accessible authentication (3.3.8). Interfaces that passed 2.1 most often fail 2.2 on small icon buttons and on sticky headers that cover the focused element. Focus appearance (2.4.13) is AAA.
 - Skip links must be the first focusable element and must become visible on focus. A skip link that stays hidden when focused helps nobody.

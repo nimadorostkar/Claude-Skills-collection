@@ -3,7 +3,7 @@ name: network-troubleshooting
 description: Use when diagnosing network failures — connection refused, timeouts, TLS errors, DNS problems, and intermittent failures. Covers layer-by-layer isolation and the tools that answer each question. Trigger on "connection refused", "curl times out from the server but works locally", "ssl certificate verify failed", "dns only resolves sometimes". Do not use for pod networking or service discovery inside a cluster — see the kubernetes skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [networking, dns, tls, debugging, connectivity]
 ---
 
@@ -42,7 +42,7 @@ Isolate a network failure to a specific layer instead of guessing. Nearly every 
 
 ## Workflow
 
-1. **Read the error precisely** — "Connection refused" means something is listening but rejecting, or nothing is there and the host answered. "Timeout" means nothing answered at all — usually a firewall dropping packets silently. These have completely different causes.
+1. **Read the error precisely** — "Connection refused" means the host answered and nothing is listening on that port, or a firewall is set to reject. "Timeout" means nothing answered at all — usually a firewall dropping packets silently, sometimes a host that is down or a missing route. These have completely different causes.
 2. **Resolve the name** — `dig +short host`. If DNS is wrong or slow, nothing downstream matters. Check the resolver being used, not just your laptop's.
 3. **Open a socket** — `nc -vz host port`. This separates "the network path is blocked" from "the application is broken", which is the single most valuable distinction available.
 4. **Complete the handshake** — `openssl s_client -connect host:443 -servername host`. Certificate chain, expiry, and SNI problems all surface here.
@@ -104,5 +104,5 @@ ss -s
 ## Notes
 
 - "Cannot assign requested address" or "address already in use" under load is ephemeral-port exhaustion, and the cause is almost always a client created per request rather than reused. Tuning `tcp_tw_reuse` treats the symptom.
-- Kubernetes `ndots:5` in the default `resolv.conf` means `api.example.com` generates several failed lookups before the correct one. On a DNS-heavy workload this is a measurable latency cost; `dnsConfig` with an explicit `ndots: 1` fixes it.
+- Kubernetes `ndots:5` in the default `resolv.conf` means `api.example.com` generates several failed lookups before the correct one. On a DNS-heavy workload this is a measurable latency cost; `dnsConfig` with a lower `ndots` fixes it. Use 2 rather than 1 if the code calls services as `name.namespace`: at 1 that form is tried as an internet name first, and on Alpine images it never falls back to the cluster. A trailing dot (`api.example.com.`) skips the search path for a single name.
 - MTU mismatches produce the strangest symptom in networking: small requests succeed and large ones hang forever. If TLS handshakes work but large POSTs stall, suspect path MTU.

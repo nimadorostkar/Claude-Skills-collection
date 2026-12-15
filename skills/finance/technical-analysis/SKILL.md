@@ -3,7 +3,7 @@ name: technical-analysis
 description: Use when analyzing price and volume structure. Covers trend identification, support and resistance, volume confirmation, moving-average structure, and the limits of what chart analysis can tell you. Trigger on "look at this chart", "where is support and resistance on spy", "is this stock breaking out". Do not use for market-wide participation internals — see the market-breadth skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [technical-analysis, charts, trend, volume, indicators]
 ---
 
@@ -62,7 +62,7 @@ Read price and volume structure to characterize a trend and identify where a the
 **Characterizing structure objectively:**
 
 ```python
-def trend_state(df: pd.DataFrame) -> TrendState:
+def trend_state(df: pd.DataFrame, bench: pd.DataFrame) -> TrendState:
     """Objective structure: no interpretation, no drawing on charts."""
     ma50  = df.close.rolling(50).mean()
     ma200 = df.close.rolling(200).mean()
@@ -93,10 +93,9 @@ def trend_state(df: pd.DataFrame) -> TrendState:
             and df.close.iloc[-1] > df.close.iloc[-5]
         ),
 
-        # Relative strength: is it outperforming the benchmark?
+        # Relative strength over 63 sessions: is it outperforming the benchmark?
         rs_vs_benchmark=float(
-            (df.close.iloc[-1] / df.close.iloc[-63] - 1)
-            - (bench.close.iloc[-1] / bench.close.iloc[-63] - 1)
+            df.close.pct_change(63).iloc[-1] - bench.close.pct_change(63).iloc[-1]
         ),
     )
 ```

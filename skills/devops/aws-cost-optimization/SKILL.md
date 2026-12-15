@@ -3,7 +3,7 @@ name: aws-cost-optimization
 description: Use when reducing cloud spend. Covers finding the actual cost drivers, right-sizing, commitment discounts, storage lifecycle, the hidden costs of data transfer and logging, and avoiding false savings. Trigger on "our aws bill doubled", "should we buy savings plans", "nat gateway costs are insane", "cut our cloud spend". Do not use for LLM token or API spend — see the llm-cost-optimization skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [cost, finops, aws, optimization, budgets]
 ---
 
@@ -54,6 +54,7 @@ Reduce cloud spend by finding where the money actually goes, which is rarely whe
 - Commit last, not first. A three-year reservation on an instance you should have downsized is the most expensive kind of optimization.
 - CloudWatch Logs ingestion at roughly $0.50/GB makes verbose debug logging in production a real line item. Sample it, and set retention — logs default to being kept forever.
 - Cross-AZ traffic is charged in both directions. A chatty service mesh spread across three AZs pays a transfer fee for every internal call.
+- Every public IPv4 address is billed by the hour, attached or not. Load balancers, NAT gateways, and instances with public IPs each hold one or more; drop the ones private networking or IPv6 can replace.
 - S3 Intelligent-Tiering is nearly always correct for data with unknown access patterns. The monitoring fee is trivial next to the savings on cold objects.
 - Graviton (ARM) instances are typically 20-40% cheaper for the same performance. For most managed services and interpreted languages, migrating is a configuration change.
 - Non-production environments running 24/7 are a pure waste. Scheduling them to stop outside working hours cuts their cost by roughly 70%.
@@ -70,7 +71,7 @@ aws ce get-cost-and-usage \
   --granularity MONTHLY \
   --metrics UnblendedCost \
   --group-by Type=DIMENSION,Key=USAGE_TYPE \
-  --query 'ResultsByTime[].Groups[?Metrics.UnblendedCost.Amount>`500`]' \
+  --query 'ResultsByTime[].Groups[?to_number(Metrics.UnblendedCost.Amount) > `500`][]' \
   --output table
 ```
 
@@ -90,9 +91,11 @@ that workload go to zero. Saving: ~$2,900/month, for two hours of work.
 **Right-sizing before committing:**
 
 ```text
-Current:  30 x m6i.2xlarge, average CPU 11%, average memory 34%
-Step 1:   right-size to m7g.large (Graviton)   -> $8,400/mo becomes $2,600/mo
-Step 2:   1-year Compute Savings Plan on the new footprint (-31%) -> $1,790/mo
+Current:  30 x m6i.2xlarge (8 vCPU, 32 GB), average CPU 11%, average memory 34%
+Need:     ~0.9 vCPU and ~11 GB each. Memory decides: m7g.large has only 8 GB.
+Step 1:   right-size to r7g.large (2 vCPU, 16 GB, Graviton)
+                                               -> $8,400/mo becomes $2,350/mo
+Step 2:   1-year Compute Savings Plan on the new footprint (-31%) -> $1,620/mo
 
 Committing before right-sizing would have locked in $8,400/mo at a discount
 to $5,800/mo — and made the right-sizing financially pointless for a year.
@@ -101,5 +104,5 @@ to $5,800/mo — and made the right-sizing financially pointless for a year.
 ## Notes
 
 - The single most common large surprise on an AWS bill is NAT gateway data processing, because it is billed per gigabyte and appears under the opaque "EC2-Other" usage category.
-- Savings Plans are more flexible than Reserved Instances (they apply across instance families and regions) and are the right default unless you have a very stable, specific footprint.
+- Compute Savings Plans are more flexible than Reserved Instances (they apply across instance families, regions, Fargate, and Lambda) and are the right default unless you have a very stable, specific footprint.
 - Cost anomaly detection is free and catches the class of problem that a monthly review catches four weeks too late. Turn it on before you need it.

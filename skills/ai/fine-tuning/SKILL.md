@@ -3,7 +3,7 @@ name: fine-tuning
 description: Use when considering fine-tuning a model. Covers when fine-tuning beats prompting or RAG, dataset construction, LoRA and full fine-tuning, evaluation, and the failure modes that waste the effort. Trigger on "should we fine-tune or just prompt", "fine-tune a small model to replace the big one", "prepare a dataset for lora". Do not use for giving the model fresh or private knowledge — see the rag skill; for classical ML training pipelines, see the ml-pipeline skill.
 metadata:
   category: ai
-  version: 1.0.0
+  version: 1.1.0
   tags: [fine-tuning, lora, training, dataset, evaluation]
 ---
 
@@ -79,8 +79,8 @@ justify the maintenance burden. The justification is a 27x cost reduction and
 a 9x latency reduction at higher accuracy, on a task running 200,000 times a
 month. That is $2,200/month becoming $80/month.
 
-Note that 15 of the original 29 points of improvement came from fixing the
-category definitions — free, and available before any training. This is
+Note that 17 of the 20 points of improvement came before any training: 8 from
+examples, 7 from fixing the category definitions, 2 from retrieval. This is
 usually where the gain is.
 ```
 
@@ -89,19 +89,26 @@ usually where the gain is.
 ```python
 # Consistency is worth more than volume. Two annotators disagreeing on 12% of
 # examples means the model learns to be 12% arbitrary.
-def audit_dataset(examples: list[Example]) -> DatasetReport:
+def audit_dataset(
+    train: list[Example],
+    test: list[Example],
+    labels_a: list[str],          # two annotators, same sample of examples, same order
+    labels_b: list[str],
+) -> DatasetReport:
+    per_class = Counter(e.label for e in train)
     return DatasetReport(
-        total=len(examples),
+        total=len(train),
 
         # Near-duplicates inflate the count and cause memorization.
-        duplicates=count_near_duplicates(examples, threshold=0.95),
+        duplicates=count_near_duplicates(train, threshold=0.95),
 
-        # Class balance: a category with 4 examples will not be learned.
-        per_class=Counter(e.label for e in examples),
-        underrepresented=[c for c, n in Counter(e.label for e in examples).items() if n < 30],
+        # Class balance: a category with 4 examples will not be learned, and one
+        # with none will not appear in the counts at all.
+        per_class=per_class,
+        underrepresented=[c for c in CATEGORIES if per_class[c] < 30],
 
         # The critical check: do two annotators agree?
-        inter_annotator_agreement=cohens_kappa(annotator_a, annotator_b),
+        inter_annotator_agreement=cohens_kappa(labels_a, labels_b),
 
         # Leakage between splits is the most embarrassing failure mode.
         train_test_overlap=count_overlap(train, test),

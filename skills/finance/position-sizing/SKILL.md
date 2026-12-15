@@ -3,7 +3,7 @@ name: position-sizing
 description: Use when deciding how large a position to take. Covers fixed-fractional risk, volatility-based sizing, the Kelly criterion and why to fractionalize it, and portfolio concentration limits. Trigger on "how much should i put in this trade", "how many shares should i buy", "should i use kelly sizing". Do not use for account-level drawdown limits and pre-trade rules — see the risk-management skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [position-sizing, risk, kelly, volatility, portfolio]
 ---
 
@@ -114,7 +114,9 @@ def kelly_fraction(win_rate: float, avg_win: float, avg_loss: float) -> float:
 #
 # Full Kelly on this strategy produces expected drawdowns exceeding 50% and
 # assumes the 55% and the 1.5 are known exactly. They are estimates from a
-# finite sample; if the true win rate is 50%, full Kelly is a losing bet.
+# finite sample. If the true win rate is 50%, that same 25% is 1.5x Kelly and
+# two-thirds of the growth is gone. At 45% the strategy still has a positive
+# edge, and betting 25% on it loses money: past twice Kelly, growth is negative.
 #
 #   half Kelly     = 12.5%   still aggressive
 #   quarter Kelly  =  6.25%  the upper end of what most practitioners use

@@ -3,7 +3,7 @@ name: product-analysis
 description: Use when analyzing a product's performance or deciding what to build. Covers metric selection, funnel and retention analysis, distinguishing signal from noise, and prioritizing on evidence. Trigger on "why did signups drop last week", "did this feature work", "what should we build next", "set up product analytics". Do not use for interviewing or usability-testing users — see the user-research skill.
 metadata:
   category: business
-  version: 1.0.0
+  version: 1.1.0
   tags: [product, metrics, retention, funnel, prioritization]
 ---
 
@@ -63,7 +63,7 @@ Understand how a product is actually used and decide what to do about it. The fa
 **Segmentation revealing the actual product:**
 
 ```text
-Aggregate week-4 retention: 22%. Flat for six months. Universally described in
+Aggregate week-4 retention: 18%. Flat for six months. Universally described in
 the company as "our retention problem".
 
 Segmented by the first action taken in the first session:
@@ -72,11 +72,11 @@ Segmented by the first action taken in the first session:
   Created a project alone                (34% of signups) : 24%
   Browsed, created nothing               (55% of signups) : 3%
 
-There is no retention problem. There is an activation problem, and a specific one:
-users who invite a teammate in the first session retain at 71%, which is an
-excellent number for this category.
+There is no general retention problem. There is an activation problem, and a
+specific one: users who invite a teammate in the first session retain at 71%,
+which is an excellent number for this category.
 
-The aggregate of 22% is a weighted average of one product that works extremely
+The aggregate of 18% is a weighted average of one product that works extremely
 well and one that does not exist — because 55% of signups never create anything.
 
 What this changes:
@@ -85,8 +85,11 @@ What this changes:
   - The correct target is the 55% who create nothing, and the specific question
     is why they leave without acting. That is a session-recording and
     user-interview question, not a data question.
-  - The second target is moving single-user projects toward invites, which the
-    data suggests triples retention.
+  - The second target is moving single-user projects toward invites. Inviters
+    retain at three times the rate, but that does not show that inviting causes
+    it: people who already have a team are more likely both to invite and to
+    stay. Prompt a random half of new users to invite, and compare retention
+    between the halves before building anything larger.
 
 Neither of these was visible in the aggregate.
 ```

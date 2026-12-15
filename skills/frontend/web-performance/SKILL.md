@@ -3,7 +3,7 @@ name: web-performance
 description: Use when improving page load or runtime performance. Covers Core Web Vitals, bundle and asset optimization, rendering strategy, caching headers, and measuring on real hardware rather than a fast laptop. Trigger on "page loads slowly", "lcp is failing", "bundle is too big", "layout shift on load". Do not use for server load capacity — see the performance-testing skill; for slow queries behind the page, see the database-performance skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [performance, core-web-vitals, lcp, inp, bundle]
 ---
 
@@ -73,7 +73,12 @@ Make pages fast on the devices people actually use. Performance work without mea
 <link rel="preload" as="font" type="font/woff2"
       href="/fonts/inter-var.woff2" crossorigin />
 
-<img src="/hero-960.avif" width="1440" height="810"
+<!-- srcset and sizes must match the preload exactly. If they differ, the
+     browser picks another file and downloads the hero twice. -->
+<img src="/hero-960.avif"
+     srcset="/hero-640.avif 640w, /hero-960.avif 960w, /hero-1440.avif 1440w"
+     sizes="(max-width: 768px) 100vw, 960px"
+     width="1440" height="810"
      alt="" fetchpriority="high" />   <!-- dimensions reserve space: no CLS -->
 ```
 
@@ -87,11 +92,15 @@ button.addEventListener("click", () => {
 });
 
 // After: yield to the browser between chunks so input stays responsive.
+// scheduler.yield resumes ahead of other queued tasks, but not every browser has it.
+const yieldToMain = () =>
+  globalThis.scheduler?.yield?.() ?? new Promise((resolve) => setTimeout(resolve, 0));
+
 async function processInChunks(items, chunkSize = 50) {
   const out = [];
   for (let i = 0; i < items.length; i += chunkSize) {
     out.push(...items.slice(i, i + chunkSize).map(expensiveTransform));
-    await scheduler.yield();   // hand control back; the browser can paint and respond
+    await yieldToMain();       // hand control back; the browser can paint and respond
   }
   return out;
 }

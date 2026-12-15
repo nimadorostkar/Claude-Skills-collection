@@ -3,7 +3,7 @@ name: ci-cd
 description: Use when building or fixing a delivery pipeline. Covers pipeline structure, caching, test parallelization, deployment strategies, secrets, and making the pipeline fast enough that people do not route around it. Trigger on "our ci takes 40 minutes", "flaky pipeline keeps failing", "set up github actions to deploy". Do not use for secret storage and rotation in general — see the secrets-management skill; for which tests to write, see the test-strategy skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [ci-cd, github-actions, pipelines, deployment, automation]
 ---
 
@@ -64,14 +64,21 @@ Build a pipeline that catches problems before production and is fast enough that
 
 ```yaml
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:                           # not push as well, or every PR runs twice
+
+permissions:
+  contents: read                          # every job starts with the minimum
 
 jobs:
-  fast:                                   # < 5 min: runs on every push
+  fast:                                   # < 5 min: the first signal
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4, pinned by SHA
-      - uses: actions/setup-node@v4
+      # Pinned by SHA. The comment records the version for update tooling.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run lint && npm run typecheck
@@ -81,12 +88,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]               # sharded by recorded timings
+        shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # Built-in sharding splits by file, not by duration. Once one shard is
+      # consistently slowest, split by recorded timings instead.
       - run: npm test -- --shard=${{ matrix.shard }}/4
 
   deploy:
@@ -97,8 +106,10 @@ jobs:
       id-token: write                     # OIDC: no stored AWS keys anywhere
       contents: read
     environment: production               # requires approval, records an audit trail
+    concurrency: production               # never two deploys at once
     steps:
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
         with:
           role-to-assume: arn:aws:iam::123456789012:role/deploy
           aws-region: eu-west-1

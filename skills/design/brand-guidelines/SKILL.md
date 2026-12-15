@@ -3,7 +3,7 @@ name: brand-guidelines
 description: Use when applying or documenting a brand identity. Covers extracting a system from existing assets, documenting colour, type, and voice, and applying a brand consistently across new work. Trigger on "make this on-brand", "write up our brand guidelines", "pull a style guide out of these assets", "does this match our brand". Do not use for building token-based light and dark themes — see the theming skill.
 metadata:
   category: design
-  version: 1.0.0
+  version: 1.1.0
   tags: [brand, identity, guidelines, consistency, style]
 ---
 
@@ -71,8 +71,8 @@ Apply a brand consistently, and document it well enough that someone else can to
 | brand/paper          | #FFFFFF  | Backgrounds                               | —                            |
 | brand/accent         | #F59E0B  | Warnings, highlights. Sparingly.          | More than one per screen     |
 
-**Contrast:** `brand/primary` on white is 4.6:1 — it passes for body text but only
-just. For text below 16px, use `brand/primary-dark` (7.1:1). Never place
+**Contrast:** `brand/primary` on white is 5.2:1 — it passes for body text (4.5:1) but not
+by much. For text below 16px, use `brand/primary-dark` (6.7:1). Never place
 `brand/accent` text on white: it is 2.1:1 and unreadable.
 
 ## Type

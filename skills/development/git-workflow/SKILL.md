@@ -3,7 +3,7 @@ name: git-workflow
 description: Use for branching, committing, history repair, and release hygiene. Covers atomic commits, rebase versus merge, bisect, reflog recovery, and undoing mistakes safely. Trigger on "undo my last commit", "i messed up a rebase", "squash these commits", "find which commit broke this". Do not use for pipeline and deploy automation — see the ci-cd skill.
 metadata:
   category: development
-  version: 1.0.0
+  version: 1.1.0
   tags: [git, version-control, rebase, bisect, workflow]
 ---
 
@@ -44,13 +44,13 @@ Keep history readable and recoverable. A good history is a debugging tool: it le
 
 1. **Commit atomically** — One logical change per commit. Use `git add -p` to split a messy working tree.
 2. **Write the message for the future** — Subject in the imperative under 72 characters; body explaining why the change was needed.
-3. **Clean before review** — `git rebase -i` to squash fixups and reorder. Reviewers should read the story, not the process.
+3. **Clean before review** — `git rebase -i` to squash fixups and reorder. It opens an editor, so in a script or an agent session use `git rebase --autosquash <base>`, which needs no input from Git 2.44. Reviewers should read the story, not the process.
 4. **Rebase private branches, merge shared ones** — Rewriting history that others have pulled is how you lose their work.
 5. **Recover with reflog** — Almost nothing is truly lost. `git reflog` shows every position HEAD has held.
 
 ## Best Practices
 
-- Never `git push --force` to a shared branch. Use `--force-with-lease`, which refuses if someone else has pushed.
+- Never `git push --force` to a shared branch. Use `--force-with-lease --force-if-includes`, which refuses if someone else has pushed. The lease alone compares against your last fetch, and an editor that fetches in the background silently renews it.
 - A commit that does not build is a commit that breaks bisect. Keep every commit green.
 - `git commit --fixup <sha>` plus `git rebase -i --autosquash` makes review-response commits disappear cleanly.
 - Do not commit generated files, secrets, or large binaries. Removing them later requires rewriting history for everyone.
@@ -66,8 +66,10 @@ git bisect start
 git bisect bad HEAD             # current commit is broken
 git bisect good v2.14.0         # this release was fine
 
-# Any script exiting 0 for good, non-zero for bad.
-git bisect run pytest tests/test_checkout.py::test_total
+# Exit 0 means good, 1-124 bad, 125 "cannot test this one, skip it". The test
+# must exist in every commit, so keep a copy outside the repository. A commit
+# that does not build is skipped rather than blamed.
+git bisect run sh -c 'make build || exit 125; pytest /tmp/test_total.py'
 
 # Git prints the first bad commit, then:
 git bisect reset
@@ -78,6 +80,7 @@ git bisect reset
 ```bash
 git reflog                       # find the sha from before the reset
 # 8a3f1c2 HEAD@{3}: commit: add proration handling
+git stash -u                     # reset --hard discards uncommitted work for good
 git reset --hard 8a3f1c2         # branch is back
 ```
 

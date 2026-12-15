@@ -59,6 +59,7 @@ skills/ai/rag/SKILL.md               →  loaded when a retrieval system returns
 │   └── marketplace.json   One Claude Code plugin per category (generated)
 ├── scripts/
 │   ├── validate.py        The check that runs in CI
+│   ├── test_validate.py   Tests for that check
 │   └── build_index.py     Generates the catalog, category indexes, and marketplace
 └── skills/
     ├── languages/         python, typescript, go, rust, java-kotlin, …

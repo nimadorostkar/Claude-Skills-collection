@@ -13,7 +13,7 @@
 
 The obvious response is to help with the prompt: add "only answer from the provided context", add "say I don't know if the context is insufficient", lower the temperature, add few-shot examples of refusal.
 
-All reasonable. All addressing 6% of the problem, as it turns out.
+All reasonable. All addressing one failure in six, as it turns out.
 
 ## What the skills changed
 
@@ -62,7 +62,7 @@ GENERATION_FAILURE:  6 / 100
 
 **Agent:** There it is. 31 of the 37 failures are retrieval. The prompt is responsible for 6.
 
-Four prompt rewrites addressed at most 6% of the problem. Fix retrieval.
+Four prompt rewrites addressed at most 6 of the 37 failures. Fix retrieval.
 
 Looking at the 31 failures — what is the chunking strategy?
 
@@ -89,7 +89,7 @@ Overlap + hybrid + reranking + contextual headers. We haven't touched the prompt
 
 **Agent:** 37 failures down to 9, and the prompt is untouched.
 
-Now the prompt is worth looking at — those 5 generation failures are real, and they are the ones a grounding instruction and an explicit permission to refuse will address. That work is now worth doing, because it is 5% of the problem rather than 6% of a problem you were treating as 100%.
+Now the prompt is worth looking at — those 5 generation failures are real, and they are the ones a grounding instruction and an explicit permission to refuse will address. That work is now worth doing, because generation is 5 of the 9 failures left rather than 6 of 37.
 
 ---
 

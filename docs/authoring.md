@@ -94,16 +94,19 @@ The body is loaded every time the skill triggers. Keep it to what is always need
 skills/data/database-performance/
   SKILL.md                    ~180 lines, always loaded
   references/
-    explain-plans.md          read only when analyzing a plan
-    index-types.md            read only when choosing an index type
-    lock-modes.md             read only when diagnosing contention
+    execution-plans.md        read only when analyzing a plan
+    locks.md                  read only when diagnosing contention
+
+skills/productivity/file-organization/
+  SKILL.md
   scripts/
-    slow_query_report.py      executed, never read into context
+    quarantine.py             executed, never read into context
+    test_quarantine.py        run in CI
 ```
 
-In the body: *"For the meaning of each node type in an execution plan, read `references/explain-plans.md`."* The agent fetches it when the task requires it, and pays nothing for it otherwise.
+In the body: *"For the meaning of each node type in an execution plan, read `references/execution-plans.md`."* The agent fetches it when the task requires it, and pays nothing for it otherwise.
 
-Scripts are the strongest form of this. A script the agent runs costs a handful of tokens; the same logic written as instructions costs hundreds and is followed imperfectly.
+Scripts are the strongest form of this. A script the agent runs costs a handful of tokens; the same logic written as instructions costs hundreds and is followed imperfectly. Bundle one when the logic must be right every time, and when a mistake destroys something: moving files, editing a document in place, blocking a command. Give it a `test_*.py` beside it. Paths are relative to the skill's own directory.
 
 ## The common failures
 

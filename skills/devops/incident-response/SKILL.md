@@ -3,7 +3,7 @@ name: incident-response
 description: Use during and after a production incident. Covers triage, mitigation before diagnosis, communication, and blameless postmortems that produce action items someone actually does. Trigger on "prod is down", "we're in the middle of an outage", "write the postmortem for yesterday's incident", "set up an on-call rotation". Do not use for root-causing a bug outside an incident — see the debugging skill; for SLOs and error budgets, see the site-reliability skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [incident, oncall, postmortem, mitigation, runbook]
 ---
 
@@ -51,7 +51,7 @@ Restore service quickly, then learn from what happened. The two mistakes that de
 
 ## Best Practices
 
-- Roll back first. A rollback is reversible; a forward fix under pressure is a new deploy written by tired people.
+- Roll back first. A rollback is reversible; a forward fix under pressure is a new deploy written by tired people. Check one thing before it: whether the deploy included a schema migration the old code cannot run against.
 - The person who found the problem should not also be the person coordinating the response and updating stakeholders. Split the roles.
 - "Human error" is not a root cause. The question is why the system allowed a single human error to cause an outage.
 - An action item without an owner and a date will not be done. An action item that says "be more careful" is not an action item.
@@ -72,7 +72,7 @@ Restore service quickly, then learn from what happened. The two mistakes that de
        under production cardinality it exceeded the 3s DB timeout.
 ```
 
-Nine minutes of impact. The alternative — debugging first — would have been forty.
+Six minutes of impact, from 09:41 to 09:47. The alternative — debugging first — would have been forty.
 
 **A postmortem action item that will actually be done:**
 

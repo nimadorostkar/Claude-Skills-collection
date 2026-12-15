@@ -3,7 +3,7 @@ name: containers
 description: Use when building or debugging container images. Covers multi-stage builds, layer caching, image size, non-root users, signal handling, and the security defaults most Dockerfiles get wrong. Trigger on "my docker image is 2gb", "container exits immediately", "container ignores sigterm". Do not use for pods, deployments, or cluster scheduling — see the kubernetes skill; for vulnerable dependencies and image provenance, see the supply-chain skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [docker, containers, dockerfile, security, build]
 ---
 
@@ -53,6 +53,7 @@ Build container images that are small, cached effectively, and safe to run — n
 - `COPY package*.json ./` then `RUN npm ci` then `COPY . .` — in that order. This is the single most impactful Dockerfile optimization and it is routinely written backwards.
 - Shell-form `CMD` means your process is not PID 1 and will not receive SIGTERM. Every "why doesn't my container shut down gracefully" question has this answer.
 - Distroless or `scratch` images have no shell, which is excellent for security and inconvenient for debugging. Use `kubectl debug` or a debug variant tag.
+- A comment goes on its own line. Dockerfiles have no trailing comments: after `COPY` the words become extra arguments, and after `CMD [...]` they turn exec form into shell form.
 - A `.dockerignore` that excludes `.git`, `node_modules`, and build output can cut the build context from hundreds of megabytes to a few.
 - `latest` is not a version. Pin by digest for reproducibility, or at minimum by an immutable tag.
 - Secrets passed as build args are baked into the image layers and recoverable. Use BuildKit secret mounts.
@@ -68,12 +69,16 @@ Build container images that are small, cached effectively, and safe to run — n
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
+# Cached unless the manifest or lockfile changes.
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci                                   # cached unless the lockfile changes
+RUN --mount=type=cache,target=/root/.npm npm ci
 
-COPY . .                                     # source last: code changes do not
-RUN npm run build                            # invalidate the dependency layer
+# Source last, so a code change does not invalidate the dependency layer.
+COPY . .
+RUN npm run build
+
+# The build needed dev dependencies. The runtime image must not receive them.
+RUN npm prune --omit=dev
 
 # ---- runtime stage: no compiler, no dev dependencies, no shell needed ----
 FROM gcr.io/distroless/nodejs22-debian12@sha256:4c2e...
@@ -82,9 +87,11 @@ WORKDIR /app
 COPY --from=build --chown=nonroot:nonroot /app/dist ./dist
 COPY --from=build --chown=nonroot:nonroot /app/node_modules ./node_modules
 
-USER nonroot                                 # never root
+USER nonroot
 EXPOSE 8080
-CMD ["dist/server.js"]                       # exec form: the process is PID 1
+
+# Exec form. The distroless image's entrypoint is node, which becomes PID 1.
+CMD ["dist/server.js"]
 ```
 
 **Secret at build time without baking it into a layer:**

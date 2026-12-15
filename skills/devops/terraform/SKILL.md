@@ -3,7 +3,7 @@ name: terraform
 description: Use when managing infrastructure as code with Terraform or OpenTofu. Covers module design, state management, drift, plan review, secrets, and applying changes without destroying production. Trigger on "terraform plan wants to destroy my database", "state lock is stuck", "how to structure terraform modules", "terraform drift from the console". Do not use for AWS CDK code — see the aws-cdk skill; for designing the architecture itself, see the cloud-architecture skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [terraform, iac, opentofu, state, modules]
 ---
 
@@ -45,7 +45,7 @@ Manage infrastructure declaratively without the two events that define bad Terra
 1. **Separate environments physically** — Separate state files and separate directories or workspaces. A single state containing dev and prod is one typo away from an incident.
 2. **Write modules with a narrow interface** — Inputs that are actually variable, outputs that consumers need. A module with forty variables is a wrapper, not an abstraction.
 3. **Plan and read the plan** — Every `-/+` is a destroy and recreate. On a database, a load balancer, or anything holding state, that is an outage. Never approve a plan you have not read line by line.
-4. **Lock the state** — Remote backend with locking (S3 + DynamoDB, or the equivalent). Two concurrent applies against unlocked state will corrupt it.
+4. **Lock the state** — Remote backend with locking enabled. The S3 backend locks natively with `use_lockfile = true`; its DynamoDB locking is deprecated. Two concurrent applies against unlocked state will corrupt it.
 5. **Pin everything** — Provider versions, module versions, and the Terraform version itself. An unpinned provider will change behavior underneath you on an unrelated day.
 6. **Reconcile drift explicitly** — Manual changes happen. `terraform plan` shows them; decide to import, adopt, or revert. Ignoring drift means the next apply reverts someone's emergency fix.
 
@@ -56,7 +56,7 @@ Manage infrastructure declaratively without the two events that define bad Terra
 - `terraform apply` without a saved plan file re-plans, which means what you apply is not necessarily what you reviewed. Use `terraform plan -out=tfplan` and apply the file.
 - Avoid `count` for resources that may be reordered; use `for_each` with a stable key. `count` reindexes, and reindexing destroys and recreates.
 - Do not use Terraform to manage application deployment. It is a poor fit for anything that changes more than a few times a day.
-- Secrets belong in a secret manager, referenced by ARN or path. Anything passed as a variable ends up in state.
+- Secrets belong in a secret manager, referenced by ARN or path. An ordinary variable or attribute ends up in state in plaintext, even when marked `sensitive`. From Terraform 1.11, an `ephemeral` variable passed to a write-only argument does not.
 
 ## Examples
 
@@ -64,29 +64,61 @@ Manage infrastructure declaratively without the two events that define bad Terra
 
 ```hcl
 # modules/postgres/variables.tf
-variable "name"              { type = string }
-variable "environment"       { type = string }
-variable "instance_class"    { type = string, default = "db.t4g.medium" }
-variable "allocated_storage" { type = number, default = 50 }
-variable "subnet_ids"        { type = list(string) }
+variable "name" {
+  type = string
+}
+
+variable "environment" {
+  type = string
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be dev, staging, or prod."
+  }
+}
+
+variable "instance_class" {
+  type    = string
+  default = "db.t4g.medium"
+}
+
+variable "allocated_storage" {
+  type    = number
+  default = 50
+}
+
+variable "subnet_ids" {
+  type = list(string)
+}
+
+variable "security_group_ids" {
+  type = list(string)
+}
 
 # modules/postgres/main.tf
+resource "aws_db_subnet_group" "this" {
+  name       = "${var.name}-${var.environment}"
+  subnet_ids = var.subnet_ids
+}
+
 resource "aws_db_instance" "this" {
-  identifier            = "${var.name}-${var.environment}"
-  engine                = "postgres"
-  engine_version        = "16.3"
-  instance_class        = var.instance_class
-  allocated_storage     = var.allocated_storage
-  storage_encrypted     = true
-  deletion_protection   = var.environment == "prod"
+  identifier              = "${var.name}-${var.environment}"
+  engine                  = "postgres"
+  engine_version          = "17" # major only: AWS applies the minor upgrades
+  instance_class          = var.instance_class
+  allocated_storage       = var.allocated_storage
+  storage_encrypted       = true
+  db_subnet_group_name    = aws_db_subnet_group.this.name
+  vpc_security_group_ids  = var.security_group_ids
+  deletion_protection     = var.environment == "prod"
   backup_retention_period = var.environment == "prod" ? 30 : 1
 
-  # Password comes from Secrets Manager; it never appears in a .tfvars file.
+  # RDS generates the password and keeps it in Secrets Manager; it never
+  # appears in a .tfvars file or in state.
+  username                    = "app_admin"
   manage_master_user_password = true
 
   lifecycle {
-    prevent_destroy = true            # a plan that would destroy this now fails
-    ignore_changes  = [engine_version] # minor upgrades are applied by AWS, not us
+    prevent_destroy = true # a plan that would destroy this now fails
   }
 }
 ```
@@ -104,5 +136,5 @@ resource "aws_db_instance" "this" {
 ## Notes
 
 - `terraform state mv` and `terraform import` are the tools for reconciling reality with configuration. Both are safe operations on the state file — but back the state up first, always.
-- OpenTofu is a drop-in fork of Terraform 1.5 and diverges gradually. Configuration written for either works on the other today; pin the binary and be explicit about which you use.
+- OpenTofu forked from Terraform 1.5 and the two keep diverging: each now has features the other lacks. Do not assume configuration or state moves between them. Pin the binary and be explicit about which you use.
 - A `terraform destroy` in the wrong directory has ended careers. `prevent_destroy` and separate credentials per environment are cheap insurance.

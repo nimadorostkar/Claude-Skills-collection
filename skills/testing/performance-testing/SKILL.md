@@ -3,7 +3,7 @@ name: performance-testing
 description: Use when load testing a system. Covers workload modeling, ramp profiles, what to measure, finding the breaking point, and distinguishing a real bottleneck from a badly configured test. Trigger on "load test this api", "how many users can we handle", "write a k6 script", "find the breaking point". Do not use for a slow page in the browser — see the web-performance skill; for a slow query, see the database-performance skill.
 metadata:
   category: testing
-  version: 1.0.0
+  version: 1.1.0
   tags: [load-testing, performance, k6, benchmarking, capacity]
 ---
 
@@ -54,7 +54,8 @@ Find out where a system breaks, and why, before production finds out for you. A 
 - Validate the load generator first. If the client saturates its own CPU or its ephemeral ports, you are measuring the test, not the system. This mistake is extremely common.
 - An error rate above zero invalidates the throughput number. Serving 5,000 requests per second while failing 8% of them is serving 4,600 requests per second, badly.
 - Test with realistic data volumes. A query that is fast against 10,000 rows tells you nothing about its behavior against 10 million.
-- Include think time and connection churn. Real users pause; a test with zero think time and perfect connection reuse is an unrealistic best case.
+- Include think time and connection churn when you model users as virtual users. Real users pause; a test with zero think time and perfect connection reuse is an unrealistic best case.
+- Do not add think time to an arrival-rate test. The executor already controls the pacing, so a sleep only holds virtual users idle until none are left, and the generator silently stops reaching its target.
 - Never load test production without agreement, a plan, and an abort switch.
 - Report the bottleneck, not just the number. "We hit 2,000 rps" is trivia. "We hit 2,000 rps, at which point the database connection pool saturated at 40 connections and p99 went to 4 seconds" is actionable.
 
@@ -64,7 +65,6 @@ Find out where a system breaks, and why, before production finds out for you. A 
 
 ```javascript
 import http from "k6/http";
-import { check, sleep } from "k6";
 
 export const options = {
   scenarios: {
@@ -86,20 +86,25 @@ export const options = {
     // The test fails if these are breached. A load test with no thresholds is a demo.
     http_req_failed:   ["rate<0.01"],
     http_req_duration: ["p(95)<500", "p(99)<1500"],
+    // Requests the generator could not start for lack of virtual users. Above
+    // zero, the load was lower than the profile claims.
+    dropped_iterations: ["count==0"],
   },
 };
+
+const JSON_HEADERS = { headers: { "Content-Type": "application/json" } };
 
 // The endpoint mix, taken from production access logs — not a single hot path.
 export default function () {
   const r = Math.random();
   if (r < 0.62)      http.get(`${__ENV.BASE}/api/products`);
   else if (r < 0.85) http.get(`${__ENV.BASE}/api/products/${randomSku()}`);
-  else if (r < 0.97) http.post(`${__ENV.BASE}/api/cart`, JSON.stringify(cartItem()));
-  else               http.post(`${__ENV.BASE}/api/checkout`, JSON.stringify(order()));
-
-  sleep(Math.random() * 3 + 1);            // think time: real users pause
+  else if (r < 0.97) http.post(`${__ENV.BASE}/api/cart`, JSON.stringify(cartItem()), JSON_HEADERS);
+  else               http.post(`${__ENV.BASE}/api/checkout`, JSON.stringify(order()), JSON_HEADERS);
 }
 ```
+
+Past the knee the thresholds fail by design. Run this profile to find the limit, and a separate one that stops at the expected peak as the pass-or-fail gate in CI.
 
 **A result that is actually useful:**
 

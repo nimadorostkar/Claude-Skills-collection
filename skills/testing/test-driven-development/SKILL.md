@@ -3,7 +3,7 @@ name: test-driven-development
 description: Use when practicing TDD. Covers the red-green-refactor loop, choosing the next test, designing through tests, and when TDD is and is not the right approach. Trigger on "let's do tdd", "write the failing test first", "red green refactor", "what test should i write next". Do not use for deciding test levels across a suite — see the test-strategy skill; for fixing a reported bug end to end, see the bug-fix-protocol skill.
 metadata:
   category: testing
-  version: 1.0.0
+  version: 1.1.0
   tags: [tdd, testing, design, red-green-refactor]
 ---
 
@@ -77,23 +77,23 @@ def price(items): return sum(i.cents for i in items)
 # RED — the requirement that actually has business logic in it.
 def test_bulk_discount_applies_over_ten_units():
     items = [Item("widget", cents=250)] * 12
-    assert price(items) == int(250 * 12 * 0.9)
+    assert price(items) == 2700          # a literal: do not repeat the formula under test
 
 # GREEN
 def price(items):
     total = sum(i.cents for i in items)
-    return int(total * 0.9) if len(items) > 10 else total
+    return total * 90 // 100 if len(items) > 10 else total   # integers: money is never a float
 
 # REFACTOR — now that it is green, make it express the domain.
 BULK_THRESHOLD = 10
-BULK_MULTIPLIER = 0.9
+BULK_PRICE_PERCENT = 90
 
 def price(items: list[Item]) -> int:
     subtotal = sum(i.cents for i in items)
     return _apply_bulk_discount(subtotal, len(items))
 
 def _apply_bulk_discount(subtotal: int, count: int) -> int:
-    return int(subtotal * BULK_MULTIPLIER) if count > BULK_THRESHOLD else subtotal
+    return subtotal * BULK_PRICE_PERCENT // 100 if count > BULK_THRESHOLD else subtotal
 ```
 
 Each test failed before it passed. Each piece of production code exists because a test demanded it. The design emerged from the pressure of writing the tests, not from a diagram.

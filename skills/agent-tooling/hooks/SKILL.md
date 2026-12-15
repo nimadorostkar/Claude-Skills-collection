@@ -3,7 +3,7 @@ name: hooks
 description: Use when automating agent behavior with lifecycle hooks. Covers hook events, deterministic enforcement of rules the model should not be trusted to remember, and avoiding hooks that make an agent unusable. Trigger on "run prettier after every edit", "block rm -rf", "claude keeps forgetting to run tests". Do not use for guidance the agent should usually follow — see the agent-instructions skill; for a workflow run on demand, see the slash-commands skill.
 metadata:
   category: agent-tooling
-  version: 1.0.0
+  version: 1.1.0
   tags: [hooks, automation, lifecycle, enforcement]
 ---
 
@@ -53,13 +53,18 @@ Enforce a rule deterministically rather than asking the model to remember it. A 
 - A rule the model must remember is a rule the model will eventually forget. If it matters, enforce it in a hook.
 - Do not put slow operations in a synchronous hook. A full test suite on every edit is a way to make the agent unusable.
 - Blocking hooks must explain themselves. `exit 2` with an explanatory message on stderr is what lets the model correct course.
+- A crashing hook does not block. Any exit code other than 0 or 2, a missing interpreter, or a timeout lets the action proceed, so a guard fails open by default. Set `"onFailure": "block"` on every hook that enforces a policy.
+- Read the payload from stdin. The tool name and its arguments arrive as JSON (`tool_input.file_path`, `tool_input.command`); they are not environment variables.
+- Parse commands, do not pattern-match them. A regex for `rm -rf` misses `rm -r -f`, `cd x;rm -rf y`, and `bash -c "rm -rf /"`, and blocks a commit message that mentions it.
 - Match narrowly. A hook that fires on every tool call, including reads, wastes time on operations it does not care about.
 - Auto-formatting after an edit is the single most valuable hook: it removes an entire class of diff noise and lint failures for free.
 - Guard against the destructive command (`rm -rf`, a force push, a production deploy) in a pre-tool hook. This is cheap insurance.
 
 ## Examples
 
-**Format on write — the highest-value hook:**
+**Format on write, and a guard that fails closed:**
+
+This skill bundles both hooks. Copy them from `scripts/` into the project's `.claude/hooks/`, then register them in `.claude/settings.json`:
 
 ```json
 {
@@ -70,7 +75,21 @@ Enforce a rule deterministically rather than asking the model to remember it. A 
         "hooks": [
           {
             "type": "command",
-            "command": "if echo \"$CLAUDE_FILE_PATHS\" | grep -qE '\\.(ts|tsx)$'; then pnpm prettier --write $CLAUDE_FILE_PATHS 2>/dev/null; fi"
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/format_on_write.py"]
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_destructive.py"],
+            "onFailure": "block"
           }
         ]
       }
@@ -79,36 +98,29 @@ Enforce a rule deterministically rather than asking the model to remember it. A 
 }
 ```
 
-Every file the agent writes is formatted. The model never has to think about it, the diff is always clean, and the lint step never fails on formatting.
+`scripts/format_on_write.py` formats each file the agent writes, so the diff is clean and the lint step never fails on formatting. It always exits 0: a missing formatter is not a reason to interrupt an edit.
 
-**Blocking a destructive command, with an explanation the model can act on:**
+`scripts/guard_destructive.py` blocks a recursive delete that can reach outside the project, and any force push other than `--force-with-lease`. The model receives the reason and the alternative, so it changes course rather than retrying:
 
-```bash
-#!/usr/bin/env bash
-# PreToolUse hook on Bash. Exit 2 blocks the call; stderr is shown to the model.
-set -euo pipefail
-
-command=$(jq -r '.tool_input.command' <<<"$(cat)")
-
-if [[ "$command" =~ (^|[[:space:]])rm[[:space:]]+(-[a-zA-Z]*f[a-zA-Z]*[[:space:]]+)*/ ]]; then
-  echo "Blocked: 'rm -rf' targeting an absolute path is not permitted." >&2
-  echo "If you need to remove build artifacts, use 'pnpm clean'." >&2
-  exit 2
-fi
-
-if [[ "$command" =~ git[[:space:]]+push.*--force([[:space:]]|$) ]]; then
-  echo "Blocked: force-push is not permitted on this repository." >&2
-  echo "Use 'git push --force-with-lease' if you must rewrite a branch you own." >&2
-  exit 2
-fi
-
-exit 0
+```text
+Blocked: force push is not permitted.
+Use 'git push --force-with-lease' if you must rewrite a branch you own.
 ```
 
-The model receives the message, understands why it was blocked, and uses the suggested alternative — rather than retrying the same command.
+**Testing a hook the way the agent runs it — JSON on stdin, exit code out:**
+
+```bash
+echo '{"tool_input": {"command": "cd build && rm -r -f /opt/data"}}' |
+  CLAUDE_PROJECT_DIR="$PWD" python3 .claude/hooks/guard_destructive.py
+echo "exit: $?"   # 2
+```
+
+Run `scripts/test_hooks.py` after changing either script. Test what must be allowed as carefully as what must be blocked: a guard that rejects `rm -rf node_modules` is a guard someone removes.
 
 ## Notes
 
-- Exit code 2 from a `PreToolUse` hook blocks the tool call and returns stderr to the model. Any other non-zero code is treated as a hook error, which is a different and less useful outcome.
+- Exit code 2 from a `PreToolUse` hook blocks the tool call and returns stderr to the model. Any other non-zero code is a hook error, and the tool call goes ahead.
+- `onFailure` needs Claude Code 2.1.295 or later. On older versions a guard must catch its own errors and exit 2.
+- A command guard prevents mistakes, not attacks. It cannot see what a script does once the script runs; use permissions and a sandbox for that.
 - Hooks run with your credentials and permissions. A hook is arbitrary code executing on every matching event — review them as carefully as any other code with that reach.
 - The instinct to add many hooks should be resisted. Each one is latency on every operation. Add the ones that prevent real, observed failures.

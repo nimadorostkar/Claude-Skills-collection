@@ -3,7 +3,7 @@ name: market-breadth
 description: Use when assessing the internal health of a market advance or decline. Covers advance-decline lines, new highs versus new lows, percentage above moving averages, and divergence between the index and its constituents. Trigger on "is this rally healthy or just a few big stocks", "how many stocks are above the 200 day", "index at highs but most stocks are falling". Do not use for classifying risk-on or risk-off conditions — see the market-regime skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [breadth, market-internals, divergence, participation]
 ---
 
@@ -65,8 +65,11 @@ def breadth_summary(constituents: pd.DataFrame, index: pd.Series) -> BreadthRepo
     ma200 = constituents.rolling(200).mean()
     ma50  = constituents.rolling(50).mean()
 
-    pct_above_200 = (constituents.iloc[-1] > ma200.iloc[-1]).mean()
-    pct_above_50  = (constituents.iloc[-1] > ma50.iloc[-1]).mean()
+    # Only names with enough history count. A recent listing has no 200-day
+    # average, and comparing against NaN would score it as "below".
+    last = constituents.iloc[-1]
+    pct_above_200 = (last > ma200.iloc[-1])[ma200.iloc[-1].notna()].mean()
+    pct_above_50  = (last > ma50.iloc[-1])[ma50.iloc[-1].notna()].mean()
 
     # 52-week highs and lows among constituents.
     new_highs = (constituents.iloc[-1] >= constituents.rolling(252).max().iloc[-1]).sum()
@@ -76,9 +79,8 @@ def breadth_summary(constituents: pd.DataFrame, index: pd.Series) -> BreadthRepo
     equal_weight = constituents.pct_change().mean(axis=1).add(1).cumprod()
     cap_weight   = index / index.iloc[0]
 
-    divergence_63d = (
-        (cap_weight.iloc[-1] / cap_weight.iloc[-63] - 1)
-        - (equal_weight.iloc[-1] / equal_weight.iloc[-63] - 1)
+    divergence_63d = float(
+        cap_weight.pct_change(63).iloc[-1] - equal_weight.pct_change(63).iloc[-1]
     )
 
     return BreadthReport(

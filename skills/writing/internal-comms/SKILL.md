@@ -3,7 +3,7 @@ name: internal-comms
 description: Use when writing an announcement, update, or memo for colleagues. Covers leading with the point, matching the format to the audience, and writing something people actually read. Trigger on "write an announcement for the team", "draft a weekly status update", "write a memo proposing this change". Do not use for user-facing release notes — see the changelog skill; for writing up a meeting, see the meeting-notes skill.
 metadata:
   category: writing
-  version: 1.0.0
+  version: 1.1.0
   tags: [communication, announcement, memo, updates, workplace]
 ---
 
@@ -53,7 +53,7 @@ Write internal messages that get read and acted on. The default internal announc
 - The most common failure is burying the point. If the reader has to reach paragraph three to find out whether this affects them, most of them will not.
 - One ask per message. Two asks means one gets done, and it will not be the one you cared about.
 - "By Friday" is a deadline. "Soon" is not, and it will not be met.
-- Length is a cost you impose on every reader, multiplied by the number of readers. A 600-word update sent to 50 people costs several hours of collective attention.
+- Length is a cost you impose on every reader, multiplied by the number of readers. A 600-word update sent to 50 people costs about two hours of collective attention.
 - Anticipate the question the reader will have. If your announcement will produce twelve replies asking the same thing, answer it in the announcement.
 - Write for the person who skims. If the bolded sentences alone convey the message, it works.
 
@@ -86,7 +86,7 @@ BEFORE — the point is in paragraph three, and nobody reaches it.
 ```text
 AFTER — the point, the ask, and the impact, in that order.
 
-  **From Monday 21 July, deploys will require a passing integration test run.
+  **From Monday 20 July, deploys will require a passing integration test run.
   This adds ~6 minutes to the pipeline, and `--force` will stop working.**
 
   **What you need to do:** if any of your scripts use `deploy --force`, remove

@@ -3,7 +3,7 @@ name: spring-boot
 description: Use when building Spring Boot services. Covers dependency injection, transaction boundaries, JPA performance, configuration, validation, and testing slices. Trigger on "LazyInitializationException", "@Transactional not working", "n+1 queries with jpa", "spring tests are slow". Do not use for general Java or Kotlin language questions — see the java-kotlin skill.
 metadata:
   category: backend
-  version: 1.0.0
+  version: 1.1.0
   tags: [spring, java, jpa, transactions, testing]
 ---
 
@@ -54,7 +54,7 @@ Build Spring Boot services with correct transaction boundaries and a JPA layer t
 - `FetchType.EAGER` on an association is a decision made once and paid for on every query. Default to `LAZY` and fetch on demand.
 - Never return entities from a controller. A DTO projection avoids lazy-loading surprises and stops you leaking every column.
 - Keep the transaction short. Never make an HTTP call inside one — you are holding a database connection for the duration of someone else's outage.
-- Set connection-pool size deliberately. The default is often larger than the database can serve.
+- Set connection-pool size deliberately. HikariCP defaults to 10 per instance; what the database sees is that number times the instance count, plus the extra instances during a rolling deploy.
 
 ## Examples
 
@@ -65,7 +65,7 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     @Query("""
         select new com.example.orders.OrderSummary(
-            o.id, c.name, size(o.lines), sum(l.priceCents * l.quantity))
+            o.id, c.name, count(l), sum(l.priceCents * l.quantity))
         from Order o
           join o.customer c
           join o.lines l
@@ -76,7 +76,7 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 }
 ```
 
-**Transaction boundary at the service, HTTP call outside it:**
+**Two short transactions, with the HTTP call between them:**
 
 ```java
 @Service
@@ -84,22 +84,31 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 public class RefundService {
 
     private final OrderRepository orders;
+    private final RefundRepository refunds;
     private final PaymentGateway gateway;
+    private final TransactionTemplate tx;
 
-    @Transactional(rollbackFor = Exception.class)
-    public Refund record(UUID orderId, long amountCents, String gatewayRefundId) {
-        Order order = orders.findById(orderId).orElseThrow(OrderNotFound::new);
-        order.applyRefund(amountCents, gatewayRefundId);   // invariants live in the entity
-        return order.latestRefund();
-    }
-
-    // The network call happens outside any transaction.
+    // TransactionTemplate, not @Transactional: calling an annotated method from
+    // this one would bypass the proxy and run with no transaction at all.
     public Refund refund(UUID orderId, long amountCents) {
-        String gatewayRefundId = gateway.refund(orderId, amountCents);
-        return record(orderId, amountCents, gatewayRefundId);
+        // 1. Reserve. The locked read stops two refunds exceeding the order total.
+        UUID refundId = tx.execute(status -> {
+            Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderNotFound::new);
+            return refunds.save(order.requestRefund(amountCents)).getId();   // PENDING
+        });
+
+        // 2. Call the gateway with no transaction open. The refund id is the
+        //    idempotency key, so repeating this call cannot refund twice.
+        String gatewayRefundId = gateway.refund(orderId, amountCents, refundId.toString());
+
+        // 3. Record the outcome.
+        return tx.execute(status ->
+            refunds.findById(refundId).orElseThrow().complete(gatewayRefundId));
     }
 }
 ```
+
+A crash between steps 2 and 3 leaves a `PENDING` row. A scheduled job retries those with the same key and completes them.
 
 ## Notes
 

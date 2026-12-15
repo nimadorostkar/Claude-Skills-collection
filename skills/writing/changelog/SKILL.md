@@ -3,7 +3,7 @@ name: changelog
 description: Use when writing a changelog or release notes. Covers what belongs in one, writing for users rather than for git, semantic versioning, and documenting breaking changes so nobody is surprised. Trigger on "write release notes for v2.3", "update the changelog", "is this a major or minor version bump". Do not use for announcing changes to colleagues — see the internal-comms skill; for commit messages, see the git-workflow skill.
 metadata:
   category: writing
-  version: 1.0.0
+  version: 1.1.0
   tags: [changelog, release-notes, versioning, communication]
 ---
 
@@ -84,7 +84,7 @@ Tell users what changed and what they must do about it. A changelog is not a git
   the entire Redis keyspace, not only the rate-limit keys. Use
   `reset(key=...)` for a single key, or `reset(prefix=...)` for a namespace.
 
-- **Minimum Redis version is now 7.0** (was 6.2). Required for the atomic
+- **Minimum Redis version is now 8.4** (was 7.2). Required for the atomic
   `SET ... IFEQ` used by the new sliding-window implementation.
 
 ### Added

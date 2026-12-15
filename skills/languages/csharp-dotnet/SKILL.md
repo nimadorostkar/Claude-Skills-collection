@@ -3,7 +3,7 @@ name: csharp-dotnet
 description: Use when building on .NET 8+ with C# 12. Covers nullable reference types, records, async/await correctness, minimal APIs, dependency injection, and EF Core query performance. Trigger on "async deadlock in my asp.net app", "turn on nullable reference types", "ef core is doing n+1 queries", "set up a minimal api in .net 8". Do not use for tuning the database itself — see the database-performance skill.
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [csharp, dotnet, async, efcore, minimal-api]
 ---
 
@@ -55,7 +55,7 @@ Build .NET applications that are null-safe by contract, correctly asynchronous e
 - Use `ConfigureAwait(false)` in library code; it is unnecessary in ASP.NET Core application code.
 - Register `DbContext` as scoped. Injecting it into a singleton is a correctness bug, not a style issue.
 - Read-only queries use `AsNoTracking()`. Tracking every row you only intend to display wastes memory and time.
-- Return `Results.Problem(...)` / RFC 7807 payloads rather than bare status codes.
+- Return `Results.Problem(...)` / RFC 9457 problem details (the successor to RFC 7807) rather than bare status codes.
 - Validate at the endpoint, not in the domain. The domain should be able to assume its inputs are valid.
 
 ## Examples

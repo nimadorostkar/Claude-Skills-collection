@@ -3,7 +3,7 @@ name: flutter
 description: Use when building Flutter applications. Covers widget composition, state management, build-method performance, platform channels, and the rendering behavior behind most Flutter jank. Trigger on "my flutter app is janky", "too many rebuilds", "riverpod or bloc", "call native code from flutter". Do not use for store submission, signing, and rollout — see the mobile-release skill.
 metadata:
   category: mobile
-  version: 1.0.0
+  version: 1.1.0
   tags: [flutter, dart, widgets, state-management, performance]
 ---
 
@@ -43,7 +43,7 @@ Build Flutter applications whose widget tree rebuilds only where it must. Flutte
 ## Workflow
 
 1. **Compose small widgets** — A 300-line `build` method rebuilds as one unit. Extracting subtrees into widgets is the primary performance tool in Flutter, not a style preference.
-2. **Mark everything possible `const`** — A `const` widget is never rebuilt. This is the cheapest optimization available and most codebases leave it on the table.
+2. **Mark everything possible `const`** — A `const` widget is skipped when its parent rebuilds. This is the cheapest optimization available and most codebases leave it on the table.
 3. **Scope the rebuild** — `Consumer`, `Selector`, or a Riverpod provider that watches one field. `setState` in a parent rebuilds every child that is not `const`.
 4. **Handle all three async states** — Loading, error, and data. `FutureBuilder` without an error branch shows a spinner forever when the request fails.
 5. **Profile in profile mode** — Debug mode is meaningfully slower and will mislead you in both directions. Use the DevTools timeline on a real device.
@@ -51,7 +51,7 @@ Build Flutter applications whose widget tree rebuilds only where it must. Flutte
 ## Best Practices
 
 - `const` constructors are the highest-leverage change in most Flutter codebases. Enable `prefer_const_constructors` in the linter and fix every warning.
-- Never build a widget inside a `build` method as a function call (`Widget _buildHeader()`). It defeats the element-tree diffing entirely. Extract a real widget class.
+- Never build a widget inside a `build` method as a function call (`Widget _buildHeader()`). Its output belongs to the parent, so it runs again on every parent rebuild, cannot be `const`, and has no `BuildContext` of its own. Extract a real widget class.
 - Keys matter when reordering or removing items from a list of stateful widgets. Without them, state attaches to the wrong item.
 - Business logic does not belong in a widget. If it cannot be tested without pumping a widget tree, it is in the wrong place.
 - `ListView.builder`, not `ListView(children: [...])`, for anything that could be long. The latter builds every child immediately.

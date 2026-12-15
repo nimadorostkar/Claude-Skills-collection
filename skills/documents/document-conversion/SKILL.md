@@ -3,7 +3,7 @@ name: document-conversion
 description: Use when converting between document formats. Covers HTML to Markdown, document to Markdown, PDF generation from HTML, and preserving structure through a conversion rather than losing it. Trigger on "convert this html to markdown", "turn this docx into markdown", "make a pdf from this html". Do not use for extracting or editing content inside a PDF — see the pdf skill; for editing .docx content, see the word-documents skill.
 metadata:
   category: documents
-  version: 1.0.0
+  version: 1.1.0
   tags: [conversion, markdown, html, pandoc, scraping]
 ---
 
@@ -51,7 +51,7 @@ Convert documents between formats while preserving the structure that matters. M
 
 - Structure is what makes a document useful. A conversion that produces correct text with no headings has thrown away the navigation, the outline, and every chunking boundary a downstream system would use.
 - Tables convert badly by default and are frequently the highest-value content. Check them explicitly.
-- Code blocks lose their language annotation in most conversions. If the corpus is technical, that matters.
+- Code blocks lose their language annotation in most conversions, and main-content extractors can nest or drop them. If the corpus is technical, select the article element yourself and convert its HTML directly.
 - When converting HTML, strip the navigation, the footer, and the scripts *before* converting, not after — an extraction library that identifies the main content does this far better than a hand-written selector.
 - PDF generation from HTML requires a real browser engine for anything with modern CSS. Older HTML-to-PDF libraries silently ignore flexbox and grid, and the output looks nothing like the page.
 - Preserve the source URL or path in the output. A converted document with no provenance is unverifiable.
@@ -84,12 +84,7 @@ def url_to_markdown(url: str) -> Document:
         raise ConversionError(f"no main content identified in {url}")
 
     metadata = trafilatura.extract_metadata(downloaded)
-
-    markdown = markdownify(
-        content_html,
-        heading_style="ATX",       # ## rather than underlines
-        code_language_callback=lambda el: el.get("class", [""])[0].replace("language-", ""),
-    )
+    markdown = markdownify(content_html, heading_style="ATX")   # ## rather than underlines
 
     return Document(
         title=metadata.title,
@@ -111,9 +106,8 @@ def html_to_pdf(html: str, output: str) -> None:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.set_content(html, wait_until="networkidle")
-        page.emulate_media(media="print")        # apply @media print rules
 
-        page.pdf(
+        page.pdf(                                # applies @media print rules itself
             path=output,
             format="A4",
             margin={"top": "20mm", "bottom": "20mm", "left": "18mm", "right": "18mm"},
@@ -130,5 +124,5 @@ def html_to_pdf(html: str, output: str) -> None:
 ## Notes
 
 - Content-extraction libraries (trafilatura, readability) consistently outperform hand-written selectors, and they do not break when the site is redesigned. The instinct to write a CSS selector for the article body is a maintenance trap.
-- `emulate_media(media="print")` is what applies the page's print stylesheet — without it, you get a PDF of the screen layout, including the navigation bar on every page.
+- `page.pdf()` renders with the print stylesheet. If the PDF must look like the screen instead, call `page.emulate_media(media="screen")` first. If the navigation bar appears on every page, the site has no print rules for it; hide it with `page.add_style_tag`.
 - Pandoc remains the most capable general-purpose converter for document formats. For web content specifically, an extraction library plus a Markdown converter produces better results.

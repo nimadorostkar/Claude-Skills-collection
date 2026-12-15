@@ -3,7 +3,7 @@ name: portfolio-review
 description: Use when reviewing a portfolio's construction and exposure. Covers concentration, correlation, factor and sector exposure, hidden bets, and whether the portfolio expresses the intended view. Trigger on "review my portfolio", "am i actually diversified", "is too much of my money in tech". Do not use for setting drawdown limits or stop rules — see the risk-management skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [portfolio, correlation, exposure, diversification, factors]
 ---
 
@@ -69,10 +69,13 @@ def review(portfolio: Portfolio, returns: pd.DataFrame) -> PortfolioReview:
 
     # The effective number of independent bets. A position count is a fiction
     # when correlations are high.
-    w = weights.values
-    portfolio_variance = w @ returns[portfolio.symbols].cov().values @ w
-    weighted_avg_variance = (w**2 @ returns[portfolio.symbols].var().values)
-    effective_n = float(weighted_avg_variance / portfolio_variance) if portfolio_variance else 0
+    # This is the diversification ratio squared: N for N equal, uncorrelated
+    # positions, and 1 when everything moves together.
+    w = weights.loc[portfolio.symbols].values
+    cov = returns[portfolio.symbols].cov().values
+    portfolio_variance = w @ cov @ w
+    undiversified_variance = (w @ np.sqrt(np.diag(cov))) ** 2
+    effective_n = float(undiversified_variance / portfolio_variance) if portfolio_variance else 0.0
 
     # Groups of positions that move together: these are ONE bet, not several.
     clusters = cluster_by_correlation(corr, threshold=0.70)
@@ -93,9 +96,9 @@ def review(portfolio: Portfolio, returns: pd.DataFrame) -> PortfolioReview:
 **A review that finds the bet nobody placed deliberately:**
 
 ```text
-Portfolio: 22 positions, "diversified across sectors".
+Portfolio: 17 positions, "diversified across sectors".
 
-Position count            : 22
+Position count            : 17
 Effective positions       : 3.4     <- this is the real number
 
 Correlation clusters (rho > 0.70):
@@ -119,11 +122,11 @@ Factor exposure:
 
 Attribution, trailing 12 months (+31%):
   NVDA alone    : +19 points
-  Everything else: +12 points across 21 positions
+  Everything else: +12 points across 16 positions
 
 Findings:
   1. This is a leveraged bet on AI capex, wearing the costume of a diversified
-     22-position portfolio. 79% of the book is in two clusters that correlate
+     17-position portfolio. 79% of the book is in two clusters that correlate
      at 0.74 with each other.
   2. Beta of 1.42 means a 20% market decline implies roughly -28% before any
      idiosyncratic damage.
@@ -135,6 +138,6 @@ Findings:
 
 ## Notes
 
-- The gap between 22 positions and 3.4 effective positions is the single most useful thing a portfolio review produces. It is invisible in a position list and obvious in a correlation matrix.
+- The gap between 17 positions and 3.4 effective positions is the single most useful thing a portfolio review produces. It is invisible in a position list and obvious in a correlation matrix.
 - A market beta of 1.42 is a leverage decision, whether or not it was made deliberately. Most portfolios have never had it computed.
 - This is educational material about portfolio-analysis methodology, not financial advice or a recommendation regarding any holding.

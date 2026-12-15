@@ -3,7 +3,7 @@ name: shell
 description: Use when writing Bash scripts or command-line automation. Covers strict mode, safe quoting, argument parsing, trap-based cleanup, portability, and ShellCheck-clean scripts. Trigger on "write a bash script to", "shellcheck is complaining", "my script breaks on filenames with spaces", "works on my machine but fails in ci". Do not use for designing a full CLI tool's interface — see the cli-development skill; for pipeline structure, see the ci-cd skill.
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [bash, shell, scripting, shellcheck, automation]
 ---
 
@@ -44,7 +44,7 @@ Write shell scripts that fail loudly instead of silently, handle paths with spac
 1. **Start strict** — `set -Eeuo pipefail` and an `IFS` you control.
 2. **Parse arguments explicitly** — Validate required inputs and print usage on error.
 3. **Quote everything** — Every variable expansion is `"$var"` unless you have a specific reason otherwise.
-4. **Register cleanup** — `trap` before you create the first temporary resource.
+4. **Register cleanup** — `trap` before you create the first temporary resource, on a global variable. An `EXIT` trap runs after `main` has returned, when its `local` variables no longer exist.
 5. **Gate** — Run ShellCheck; run the script under `bash -n` and, where practical, with `set -x` in a dry run.
 
 ## Best Practices
@@ -66,6 +66,10 @@ set -Eeuo pipefail
 IFS=$'\n\t'
 
 readonly SCRIPT_NAME="${0##*/}"
+WORKDIR=""                         # global: the EXIT trap runs after main returns
+
+cleanup() { [[ -z "$WORKDIR" ]] || rm -rf "$WORKDIR"; }
+trap cleanup EXIT
 
 usage() {
   cat <<USAGE
@@ -79,13 +83,16 @@ USAGE
 
 die() { printf '%s: %s\n' "$SCRIPT_NAME" "$1" >&2; exit 1; }
 
+# A bare `shift 2` with the value missing fails, and set -e exits with no message.
+need_value() { [[ $# -ge 2 && -n "$2" ]] || die "$1 requires a value"; }
+
 main() {
   local source="" dest="" dry_run=0
 
   while (($# > 0)); do
     case "$1" in
-      --source) source="${2:-}"; shift 2 ;;
-      --dest)   dest="${2:-}";   shift 2 ;;
+      --source) need_value "$@"; source="$2"; shift 2 ;;
+      --dest)   need_value "$@"; dest="$2";   shift 2 ;;
       --dry-run) dry_run=1; shift ;;
       -h|--help) usage; exit 0 ;;
       *) usage >&2; die "unknown argument: $1" ;;
@@ -96,14 +103,13 @@ main() {
   [[ -d "$source" ]] || die "source not a directory: $source"
   command -v rsync >/dev/null || die "rsync is required but not installed"
 
-  local workdir
-  workdir="$(mktemp -d)"
-  trap 'rm -rf "$workdir"' EXIT
+  WORKDIR="$(mktemp -d)"
 
-  local -a flags=(--archive --delete)
+  local -a flags=(--archive --delete --itemize-changes)
   ((dry_run)) && flags+=(--dry-run)
 
-  rsync "${flags[@]}" "$source/" "$dest/"
+  rsync "${flags[@]}" "$source/" "$dest/" > "$WORKDIR/changes"
+  printf '%d paths changed\n' "$(wc -l < "$WORKDIR/changes")"
 }
 
 main "$@"

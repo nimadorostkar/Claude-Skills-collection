@@ -3,7 +3,7 @@ name: meeting-notes
 description: Use when turning a meeting, call, or transcript into notes. Covers extracting decisions and actions rather than transcribing discussion, and producing something that is useful a month later. Trigger on "turn this transcript into notes", "summarize this call", "what were the action items from this meeting". Do not use for synthesizing user interviews into findings — see the user-research skill.
 metadata:
   category: productivity
-  version: 1.0.0
+  version: 1.1.0
   tags: [meetings, notes, summarization, transcripts, actions]
 ---
 
@@ -75,10 +75,10 @@ occurs once per night, and we have no Redis in production today. Rejected
 "designate one instance" because it is a single point of failure.
 Revisit if we ever need job scheduling without a database.
 
-**2. The integration test gate ships Monday 21 July, not this Friday.**
+**2. The integration test gate ships Monday 20 July, not this Friday.**
 Aisha raised that three teams still use `deploy --force` in their scripts.
-Shipping Friday would break their deploys with no notice. One week's notice,
-with an announcement going out today.
+Shipping Friday would break their deploys with almost no notice. This gives
+them six days, with an announcement going out today.
 
 **3. We are NOT migrating to a new CI provider this quarter.**
 Discussed at length. The cost is 3-4 weeks and the benefit is ~6 minutes per
@@ -89,8 +89,8 @@ pipeline run. Not worth it now; revisit if pipeline time exceeds 20 minutes.
 | Action                                                | Owner | Due     |
 |-------------------------------------------------------|-------|---------|
 | Announce the deploy gate change in #engineering        | Maya  | 14 Jul  |
-| Implement advisory-lock deduplication                  | Sam   | 18 Jul  |
-| Audit and remove `deploy --force` from the 3 repos     | Aisha | 18 Jul  |
+| Implement advisory-lock deduplication                  | Sam   | 17 Jul  |
+| Audit and remove `deploy --force` from the 3 repos     | Aisha | 17 Jul  |
 | Write the ADR for the locking decision                 | Sam   | 21 Jul  |
 
 ## Open
@@ -107,4 +107,4 @@ Someone who was not in the room can read this in ninety seconds and know exactly
 
 - Recording what was rejected, and why, prevents the single most wasteful pattern in organizational life: re-litigating a settled decision because nobody wrote down why it was settled.
 - The "open" section is what makes the next meeting productive. Without it, the next meeting rediscovers the same unresolved questions.
-- Notes with an owner and a date on every action have a completion rate several times higher than notes with neither. This is not a subtle effect.
+- Check weekdays against a calendar before sending. "Monday the 21st" when the 21st is a Tuesday gives half the readers one deadline and half another.

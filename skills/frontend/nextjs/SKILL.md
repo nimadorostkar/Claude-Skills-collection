@@ -3,7 +3,7 @@ name: nextjs
 description: Use when building Next.js applications with the App Router. Covers server and client component boundaries, data fetching and caching, server actions, streaming, and rendering strategy. Trigger on "server or client component", "page shows stale data after a mutation", "route is unexpectedly dynamic", "server action not revalidating". Do not use for hooks and re-render problems outside Next.js — see the react skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [nextjs, react, ssr, rsc, caching]
 ---
 
@@ -46,14 +46,15 @@ Build Next.js applications where the server/client boundary is drawn deliberatel
 2. **Fetch where you render** — Fetch data in the component that needs it. Requests are deduplicated within a render pass; prop-drilling data down from the page is unnecessary.
 3. **Set the cache explicitly** — Every `fetch` gets a deliberate `cache` or `next.revalidate`. Relying on the framework default is how you ship stale prices.
 4. **Stream the slow parts** — Wrap slow sections in `<Suspense>` with a meaningful fallback so the shell renders immediately.
-5. **Mutate with server actions** — Validate the input (it is a public endpoint, whatever it looks like), perform the write, then `revalidateTag` or `revalidatePath` for exactly what changed.
+5. **Mutate with server actions** — Validate the input (it is a public endpoint, whatever it looks like), perform the write, then invalidate exactly what changed: `updateTag` when the user must see their own write, `revalidateTag(tag, "max")` when slightly stale is fine.
 
 ## Best Practices
 
 - `"use client"` at the top of a page turns the entire subtree into client components. Push it to the interactive leaf — the button, not the layout.
-- A server action is an HTTP endpoint. It has no implicit authorization. Check the session inside it, every time.
+- A server action is an HTTP endpoint. It has no implicit authorization. Check two things inside it, every time: that there is a session, and that this user may act on this record. The ID in the arguments comes from the client.
+- The fetch cache is shared between users. Never cache a response that depends on who asked unless the key includes the user, and check ownership after reading.
 - Reading `cookies()`, `headers()`, or `searchParams` opts the route into dynamic rendering. If a page unexpectedly stopped being static, this is why.
-- Tag-based revalidation (`revalidateTag`) is far more precise than path-based. Tag by entity, invalidate on write.
+- Tag-based revalidation is far more precise than path-based. Tag by entity, invalidate on write.
 - Never put a secret in a component that could be a client component. If it is imported by anything with `"use client"`, it ships to the browser.
 - Use `loading.tsx` and `error.tsx` at every route segment. The defaults are a blank screen and a crash.
 
@@ -65,10 +66,17 @@ Build Next.js applications where the server/client boundary is drawn deliberatel
 // app/orders/[id]/page.tsx  — a server component by default
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const session = await auth();
+  if (!session) redirect("/login");
 
-  const order = await fetch(`${API}/orders/${id}`, {
+  const res = await fetch(`${API}/orders/${id}`, {
     next: { tags: [`order:${id}`], revalidate: 60 },
-  }).then((r) => r.json());
+  });
+  if (res.status === 404) notFound();
+  if (!res.ok) throw new Error(`Order ${id} failed to load: ${res.status}`); // error.tsx
+
+  const order = await res.json();
+  if (order.customerId !== session.user.id) notFound(); // the cached copy is shared
 
   return (
     <main>
@@ -95,21 +103,26 @@ export async function refundOrder(orderId: string, formData: FormData) {
   const session = await auth();
   if (!session) throw new Error("Unauthorized");     // a server action is a public endpoint
 
+  // Signed in is not enough: orderId is client input, so scope it to the user.
+  const order = await orders.findForUser(orderId, session.user.id);
+  if (!order) return { error: { orderId: ["Order not found"] } };
+
   const parsed = RefundSchema.safeParse({
     amountCents: formData.get("amountCents"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.flatten().fieldErrors };
+    return { error: z.flattenError(parsed.error).fieldErrors };
   }
 
-  await orders.refund(orderId, parsed.data.amountCents, session.user.id);
-  revalidateTag(`order:${orderId}`);                  // precise invalidation
+  await orders.refund(order.id, parsed.data.amountCents, session.user.id);
+  updateTag(`order:${order.id}`);                     // the user sees their own refund
   return { ok: true };
 }
 ```
 
 ## Notes
 
-- Next.js caching changed materially between versions 14 and 15 — `fetch` is no longer cached by default in 15. Never rely on remembered defaults; set them.
+- Next.js caching changed materially in versions 15 and 16. `fetch` is no longer cached by default from 15. In 16, `revalidateTag` takes a second argument and the one-argument form is deprecated, and `updateTag` is new and works only in server actions. Check the installed version; never rely on remembered defaults.
+- With `cacheComponents` enabled in 16, caching is opt-in per function or component through the `"use cache"` directive with `cacheTag` and `cacheLife`. The `fetch` options above belong to the older model; follow whichever one the project uses.
 - Partial prerendering serves a static shell with dynamic holes streamed in. It is the right default for pages that are mostly static with a personalized corner.
 - A client component can render server components passed as `children`. That composition pattern lets you keep an interactive wrapper without dragging the whole subtree to the client.

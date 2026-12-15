@@ -3,7 +3,7 @@ name: data-modeling
 description: Use when designing a schema. Covers normalization and when to break it, choosing keys, modeling time and history, soft deletes, multi-tenancy, and schema decisions that are expensive to reverse. Trigger on "design the schema for this", "model multi-tenancy", "soft delete or hard delete", "keep history of changes". Do not use for speeding up queries — see the database-performance skill; for domain vocabulary in code, see the domain-modeling skill.
 metadata:
   category: data
-  version: 1.0.0
+  version: 1.1.0
   tags: [schema, normalization, keys, multi-tenancy, migrations]
 ---
 
@@ -65,6 +65,8 @@ Design a schema that supports the queries you need and the changes you will want
 ```sql
 -- Overwriting loses the answer to "what was the price when they ordered?"
 -- forever, and that question will be asked.
+CREATE EXTENSION IF NOT EXISTS btree_gist;        -- lets GiST index `product_id WITH =`
+
 CREATE TABLE product_prices (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id   uuid NOT NULL REFERENCES products(id),
@@ -90,9 +92,17 @@ WHERE product_id = $1
 
 ```sql
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders FORCE ROW LEVEL SECURITY;      -- or the table's owner bypasses the policy
 
 CREATE POLICY tenant_isolation ON orders
   USING (tenant_id = current_setting('app.tenant_id')::uuid);
+
+-- Per request, inside the transaction. SET LOCAL ends with it; a plain SET
+-- survives on a pooled connection and leaks into the next tenant's request.
+BEGIN;
+SELECT set_config('app.tenant_id', $1, true);     -- true = local to this transaction
+SELECT * FROM orders;
+COMMIT;
 ```
 
 A forgotten `WHERE tenant_id = ...` in application code is now not a data breach. Relying on every query in the codebase to remember the filter, forever, is not a strategy.
@@ -100,5 +110,6 @@ A forgotten `WHERE tenant_id = ...` in application code is now not a data breach
 ## Notes
 
 - The exclusion constraint above is enforced by the database, so overlapping price periods cannot exist even under concurrent writes. Application-level checks for this are subject to a race that will eventually happen.
+- Superusers and roles with `BYPASSRLS` ignore policies even with `FORCE`. Connect the application as an ordinary role, and add a test that reads another tenant's row and expects nothing.
 - Row-level security has a real performance cost and must be tested. It is still cheaper than a cross-tenant data leak.
 - Adding a column is easy; changing a column's type or removing it is not. Think hardest about the columns you are most confident about.

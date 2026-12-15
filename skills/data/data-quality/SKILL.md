@@ -3,7 +3,7 @@ name: data-quality
 description: Use when validating a dataset or building quality checks into a pipeline. Covers profiling, schema and constraint validation, freshness and completeness checks, anomaly detection, and failing a pipeline correctly. Trigger on "this metric looks wrong", "add checks to the pipeline", "data is missing for yesterday", "validate this file before loading it". Do not use for cleaning or reshaping data in Python — see the pandas skill.
 metadata:
   category: data
-  version: 1.0.0
+  version: 1.1.0
   tags: [data-quality, validation, profiling, pipelines, testing]
 ---
 
@@ -63,7 +63,8 @@ Catch bad data before it reaches a dashboard, a model, or a customer. A pipeline
 **Quality gate with hard and soft rules:**
 
 ```python
-import pandera as pa
+import pandas as pd
+import pandera.pandas as pa
 from pandera.typing import Series
 
 class OrderSchema(pa.DataFrameModel):
@@ -82,9 +83,10 @@ def load(df: pd.DataFrame) -> pd.DataFrame:
     try:
         valid = OrderSchema.validate(df, lazy=True)   # collect all failures, not just the first
     except pa.errors.SchemaErrors as e:
-        failures = e.failure_cases                     # row index + column + reason
-        quarantine.write(df.loc[failures["index"].dropna().unique()], reasons=failures)
-        alert(f"{len(failures)} rows quarantined on orders load", failures.head(20))
+        failures = e.failure_cases                     # one line per failed check
+        bad_rows = failures["index"].dropna().unique() # a missing column has no row index
+        quarantine.write(df.loc[bad_rows], reasons=failures)
+        alert(f"{len(bad_rows)} rows quarantined on orders load", failures.head(20))
         raise PipelineHalted("orders failed schema validation")   # do not publish
 
     return valid

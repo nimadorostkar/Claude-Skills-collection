@@ -3,7 +3,7 @@ name: prompt-engineering
 description: Use when writing or improving prompts for a language model. Covers instruction structure, examples, reasoning elicitation, output formatting, and systematically diagnosing why a prompt fails. Trigger on "improve this prompt", "the model ignores my instructions", "prompt works sometimes and fails randomly". Do not use for guaranteeing schema-valid JSON — see the structured-output skill; for measuring prompt quality, see the llm-evaluation skill.
 metadata:
   category: ai
-  version: 1.0.0
+  version: 1.1.0
   tags: [prompting, llm, few-shot, chain-of-thought, evaluation]
 ---
 
@@ -112,11 +112,13 @@ H3: More examples would help.
     Test: 6 examples instead of 2.
     Result: 94% -> 96%. Kept. Diminishing returns past 6 (tested 10: 96%).
 
-Final: 96%, at lower cost than the baseline.
+Final: 96%, for the cost of four more examples in the prompt.
 ```
 
 ## Notes
 
 - The measurement set is the entire discipline. A prompt engineer without an evaluation set is guessing with extra confidence.
 - "Think step by step" is not free and is not universally helpful. It reliably improves multi-step arithmetic and logic; it reliably does nothing for classification. Measure rather than assume.
+- Models with built-in reasoning already think before answering. Control the depth with the provider's reasoning or effort setting; telling such a model to think step by step adds tokens and can lower quality.
+- Prompts age. Rules written to correct an older model often over-steer a newer one, so re-run the evaluation set with each rule removed when you change models.
 - Prompt injection is a real vulnerability when user content enters a prompt. Never let user text be interpreted as instructions — delimit it clearly and treat the model's output as untrusted.

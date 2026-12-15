@@ -3,7 +3,7 @@ name: pdf
 description: Use when working with PDF files. Covers text and table extraction, merging and splitting, form filling, watermarking, OCR for scanned documents, and generating PDFs. Trigger on "extract the tables from this pdf", "merge these pdfs", "fill out this pdf form", "ocr this scanned document". Do not use for converting HTML or Word into another format — see the document-conversion skill.
 metadata:
   category: documents
-  version: 1.0.0
+  version: 1.1.0
   tags: [pdf, extraction, ocr, forms, generation]
 ---
 
@@ -42,7 +42,7 @@ Read, manipulate, and produce PDFs — including the scanned ones that contain n
 
 ## Workflow
 
-1. **Determine whether it has text at all** — Extract from the first page. If nothing comes out, it is a scan, and every text-based approach will silently return nothing. That is the single most important check.
+1. **Determine whether it has text at all** — Extract from every page. Where nothing comes out, that page is a scan, and every text-based approach will silently return nothing. That is the single most important check.
 2. **Choose the extractor by the task** — Simple text extraction for prose; a layout-aware extractor for anything where column position carries meaning; a dedicated table extractor for tables.
 3. **OCR only when necessary** — It is slow and imperfect. If the PDF has a text layer, use it.
 4. **Preserve what matters when editing** — Merging PDFs drops bookmarks, form fields, and annotations unless you carry them across deliberately.
@@ -64,28 +64,33 @@ Read, manipulate, and produce PDFs — including the scanned ones that contain n
 ```python
 import pdfplumber
 
-with pdfplumber.open("document.pdf") as pdf:
-    first_page_text = pdf.pages[0].extract_text() or ""
+def extract_pages(path: str) -> list[str]:
+    with pdfplumber.open(path) as pdf:
+        pages = [page.extract_text() or "" for page in pdf.pages]
 
-if len(first_page_text.strip()) < 50:
-    # This is a scan. Every text-based approach will return nothing, silently.
-    # It is not a corrupt file and it is not an empty document.
-    text = ocr_pdf("document.pdf")
-else:
-    text = "\n".join((p.extract_text() or "") for p in pdf.pages)
+    # A page with almost no text is usually a scan. Every text-based approach
+    # returns nothing for it, silently. Check each page, not just the first:
+    # a typed contract with scanned signature pages at the end is common.
+    for number, text in enumerate(pages):
+        if len(text.strip()) < 50:
+            pages[number] = ocr_page(path, number)
+    return pages
 ```
 
 **Table extraction, which text extraction cannot do:**
 
 ```python
-with pdfplumber.open("invoice.pdf") as pdf:
-    for page in pdf.pages:
-        # A general text extractor turns this into interleaved gibberish, because
-        # the "table" is drawn lines and absolutely-positioned text.
-        for table in page.extract_tables():
-            header, *rows = table
-            df = pd.DataFrame(rows, columns=[h.strip() if h else "" for h in header])
-            yield df
+import pandas as pd
+
+def extract_tables(path: str) -> list[pd.DataFrame]:
+    tables = []
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages:
+            # A general text extractor turns this into interleaved gibberish, because
+            # the "table" is drawn lines and absolutely-positioned text.
+            for header, *rows in page.extract_tables():
+                tables.append(pd.DataFrame(rows, columns=[(h or "").strip() for h in header]))
+    return tables
 ```
 
 **OCR with preprocessing, which matters more than the OCR settings:**
@@ -95,26 +100,19 @@ import fitz            # PyMuPDF
 import pytesseract
 from PIL import Image, ImageOps
 
-def ocr_pdf(path: str, dpi: int = 300) -> str:
-    doc = fitz.open(path)
-    pages = []
+def ocr_page(path: str, number: int, dpi: int = 300) -> str:
+    with fitz.open(path) as doc:
+        # 300 DPI is the practical minimum. Small print is unreadable at 150.
+        pix = doc[number].get_pixmap(dpi=dpi)
+    img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
 
-    for page in doc:
-        # 300 DPI is the practical minimum for reliable OCR. 150 halves the accuracy.
-        pix = page.get_pixmap(dpi=dpi)
-        img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-
-        # Preprocessing is worth more than any OCR engine parameter.
-        img = ImageOps.grayscale(img)
-        img = ImageOps.autocontrast(img)
-
-        pages.append(pytesseract.image_to_string(img, config="--psm 6"))
-
-    return "\n\n".join(pages)
+    # Preprocessing is worth more than any OCR engine parameter.
+    img = ImageOps.autocontrast(ImageOps.grayscale(img))
+    return pytesseract.image_to_string(img)
 ```
 
 ## Notes
 
-- `--psm 6` tells Tesseract to assume a uniform block of text, which is correct for most scanned documents and substantially more accurate than the default automatic page segmentation on a clean scan.
+- Tesseract's default page segmentation detects columns. `--psm 6` assumes one uniform block: it helps on a receipt or a single cropped table, and it merges the lines of a two-column page.
 - PyMuPDF (`fitz`) is significantly faster than the alternatives for rendering and text extraction, and its licence (AGPL) matters for commercial use — check before adopting it.
 - A PDF form's fields are named, and the names are frequently not what the visible labels say. Enumerate the fields before filling them.

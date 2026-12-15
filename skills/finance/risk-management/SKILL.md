@@ -3,7 +3,7 @@ name: risk-management
 description: Use when defining or enforcing trading risk limits. Covers drawdown circuit breakers, exposure budgets, correlation risk, stop discipline, and pre-trade gates that prevent the worst decisions. Trigger on "set up risk rules for my account", "i'm in a drawdown, should i cut size", "when should i stop trading for the day". Do not use for sizing a single trade — see the position-sizing skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [risk, drawdown, exposure, discipline, limits]
 ---
 
@@ -85,8 +85,8 @@ def size_multiplier(drawdown_pct: float) -> float:
 
 
 # Equity 100,000, high-water 120,000 -> drawdown 16.7% -> multiplier 0.25.
-# Risk per trade is now 0.25% of 100,000 = $250, not the $1,000 it was at the peak.
-# This is a 4x reduction in position size at the point where the strategy is
+# Risk per trade is now 0.25% of 100,000 = $250, not the $1,200 it was at the peak.
+# This is nearly a 5x reduction in position size at the point where the strategy is
 # demonstrably not working. It is not pessimism; it is arithmetic.
 ```
 

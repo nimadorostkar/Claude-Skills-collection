@@ -3,7 +3,7 @@ name: caching
 description: Use when adding or debugging a cache. Covers cache placement, invalidation strategies, stampede protection, TTL selection, and the consistency you are trading away. Trigger on "add redis caching", "users are seeing stale data", "cache stampede after expiry", "should we cache this". Do not use for browser caching headers and page load — see the web-performance skill; for a query that is slow at the source, see the database-performance skill.
 metadata:
   category: backend
-  version: 1.0.0
+  version: 1.1.0
   tags: [caching, redis, invalidation, performance, stampede]
 ---
 
@@ -62,6 +62,15 @@ Add a cache with a clear invalidation story, or find out why the existing one is
 **Single-flight cache-aside, preventing a stampede:**
 
 ```python
+# Delete the lock only if it is still ours. A compute that outlives the lock's
+# expiry would otherwise delete the lock the next caller now holds.
+release_lock = redis.register_script("""
+    if redis.call('get', KEYS[1]) == ARGV[1] then
+        return redis.call('del', KEYS[1])
+    end
+    return 0
+""")
+
 async def get_pricing(tenant_id: str, sku: str) -> Pricing:
     key = f"pricing:v3:{tenant_id}:{sku}"
 
@@ -70,13 +79,14 @@ async def get_pricing(tenant_id: str, sku: str) -> Pricing:
 
     # Only one caller per key computes; the rest wait for the result.
     lock_key = f"{key}:lock"
-    if await redis.set(lock_key, "1", nx=True, ex=10):
+    token = secrets.token_hex(16)
+    if await redis.set(lock_key, token, nx=True, ex=10):
         try:
             pricing = await compute_pricing(tenant_id, sku)      # expensive
             await redis.set(key, pricing.model_dump_json(), ex=300)
             return pricing
         finally:
-            await redis.delete(lock_key)
+            await release_lock(keys=[lock_key], args=[token])
 
     # Lost the race: wait briefly for the winner, then fall back to computing.
     for _ in range(20):

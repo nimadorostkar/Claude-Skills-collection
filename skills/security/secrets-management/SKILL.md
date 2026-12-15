@@ -3,7 +3,7 @@ name: secrets-management
 description: Use when handling credentials, API keys, and certificates. Covers secret storage, rotation, injection into applications, detection of leaked secrets, and what to do when one is exposed. Trigger on "i committed an api key", "where should we store secrets", "rotate the database password", "scan the repo for leaked keys". Do not use for vulnerabilities in code logic — see the security-review skill.
 metadata:
   category: security
-  version: 1.0.0
+  version: 1.1.0
   tags: [secrets, credentials, rotation, vault, leak]
 ---
 
@@ -74,17 +74,31 @@ metadata:
 ---
 apiVersion: apps/v1
 kind: Deployment
+metadata:
+  name: orders-api
 spec:
+  selector:
+    matchLabels: { app: orders-api }
   template:
+    metadata:
+      labels: { app: orders-api }
     spec:
       serviceAccountName: orders-api      # the SDK now obtains temporary credentials
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }
       containers:
         - name: api
+          image: registry.example.com/orders-api@sha256:9f2c...
           env:
-            - name: DATABASE_URL          # what genuinely must be a secret is
-              valueFrom:                  # mounted from a manager, not baked in
-                secretKeyRef: { name: orders-db, key: url }
+            - name: DATABASE_URL_FILE     # the path, not the value
+              value: /var/run/secrets/orders-db/url
+          volumeMounts:
+            - { name: orders-db, mountPath: /var/run/secrets/orders-db, readOnly: true }
+      volumes:
+        - name: orders-db                 # synced from the secret manager
+          secret: { secretName: orders-db, defaultMode: 0440 }
 ```
+
+A mounted secret updates in place when it is rotated; an environment variable keeps the old value until the pod restarts. The application must re-read the file to benefit.
 
 **Responding to an exposed secret — in the right order:**
 
@@ -109,12 +123,12 @@ spec:
 **Scanning the history, not just the tree:**
 
 ```bash
-gitleaks detect --source . --log-opts="--all"     # every commit on every branch
-trufflehog git file://. --only-verified           # verifies the key is live
+gitleaks git --log-opts="--all" .                 # every commit on every branch
+trufflehog git file://. --results=verified        # verifies the key is live
 ```
 
 ## Notes
 
-- `trufflehog --only-verified` actually attempts to authenticate with the discovered credential, which distinguishes a live key requiring immediate rotation from an expired one that is merely embarrassing.
+- `trufflehog --results=verified` actually attempts to authenticate with the discovered credential, which distinguishes a live key requiring immediate rotation from an expired one that is merely embarrassing.
 - Sealed Secrets and SOPS allow encrypted secrets to live in git safely, which is a reasonable model for GitOps. The encryption key still lives in a manager.
 - The most common source of a leaked secret is not the repository — it is a log line, an error report sent to a third party, or a screenshot in a support ticket. Redact at the logger.

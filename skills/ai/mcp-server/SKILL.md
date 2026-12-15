@@ -3,7 +3,7 @@ name: mcp-server
 description: Use when building a Model Context Protocol server. Covers tool, resource, and prompt design, transport choice, authentication, error handling, and testing an MCP server against a real client. Trigger on "build an mcp server", "expose our api to claude", "the model keeps calling my mcp tool wrong". Do not use for packaging the server into a distributable plugin — see the plugin-development skill; for the agent loop that calls tools, see the agent-design skill.
 metadata:
   category: ai
-  version: 1.0.0
+  version: 1.1.0
   tags: [mcp, tools, protocol, integration, agents]
 ---
 
@@ -79,11 +79,11 @@ server.registerTool(
       "with an ID from these results to see more.",
     ].join("\n"),
     inputSchema: {
-      customerEmail: z.string().email().optional()
+      customerEmail: z.email().optional()
         .describe("Exact email address. Partial matches are not supported."),
       status: z.enum(["open", "paid", "shipped", "cancelled"]).optional()
         .describe("Exact status. Use 'open' for orders not yet paid."),
-      placedAfter: z.string().date().optional()
+      placedAfter: z.iso.date().optional()
         .describe("ISO date (YYYY-MM-DD). Orders placed on or after this date."),
     },
   },
@@ -100,9 +100,15 @@ server.registerTool(
     }
 
     // Authorization is enforced here, against the authenticated principal —
-    // never against what the model claims.
+    // never against what the model claims. The token verifier puts custom
+    // claims in `extra`; a missing tenant is a refusal, not an unscoped query.
+    const tenantId = authInfo?.extra?.tenantId;
+    if (typeof tenantId !== "string") {
+      return { isError: true, content: [{ type: "text", text: "Not authorized for any tenant." }] };
+    }
+
     const orders = await db.orders.search({
-      tenantId: authInfo.tenantId,
+      tenantId,
       customerEmail, status, placedAfter,
       limit: 20,
     });
@@ -134,8 +140,8 @@ server.registerResource(
   "order-schema",
   "schema://orders",
   { title: "Order schema", mimeType: "text/markdown" },
-  async () => ({
-    contents: [{ uri: "schema://orders", text: await readFile("docs/order-schema.md") }],
+  async (uri) => ({
+    contents: [{ uri: uri.href, text: await readFile("docs/order-schema.md", "utf8") }],
   }),
 );
 ```
@@ -143,5 +149,6 @@ server.registerResource(
 ## Notes
 
 - Test by connecting a real client and giving the model realistic tasks. Unit tests confirm the handler works; only a real client shows you that the model consistently reaches for the wrong tool because two descriptions overlap.
-- stdio transport is right for local, single-user servers. HTTP with SSE is right for remote, multi-user servers — and immediately raises authentication and multi-tenancy questions that stdio lets you ignore.
+- stdio transport is right for local, single-user servers. Streamable HTTP is right for remote, multi-user servers — and immediately raises authentication and multi-tenancy questions that stdio lets you ignore. The older standalone HTTP+SSE transport is superseded; do not build a new server on it.
+- On stdio, stdout carries the protocol. One stray `console.log` corrupts the stream and the client disconnects. Log to stderr.
 - If a tool's description needs to explain a workflow ("first call X, then call Y with the result"), consider whether it should be one tool that does both.

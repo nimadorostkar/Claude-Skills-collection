@@ -3,7 +3,7 @@ name: repository-exploration
 description: Use when orienting in an unfamiliar codebase. Produces a map of the architecture, entry points, data flow, conventions, and the parts most likely to surprise you — before any code is changed. Trigger on "help me understand this codebase", "where do i start in this repo", "how is this project structured", "i just inherited this service". Do not use for writing the CLAUDE.md itself — see the agent-instructions skill.
 metadata:
   category: development
-  version: 1.0.0
+  version: 1.1.0
   tags: [onboarding, codebase, exploration, architecture]
 ---
 
@@ -65,11 +65,12 @@ Build an accurate mental model of an unfamiliar codebase quickly, so the first c
 
 ```bash
 # Files changed most often in the last year, with author counts.
-git log --since="1 year ago" --name-only --format="%an" \
-  | awk 'NF' \
-  | paste - - \
-  | sort -k2 \
-  | awk '{files[$2]++; authors[$2 " " $1]=1} END {for (f in files) print files[f], f}' \
+# Columns: commits, distinct authors, path.
+git log --since="1 year ago" --format='@%an' --name-only \
+  | awk '
+      /^@/ { author = $0; next }
+      NF   { commits[$0]++; if (!seen[$0, author]++) authors[$0]++ }
+      END  { for (f in commits) printf "%d\t%d\t%s\n", commits[f], authors[f], f }' \
   | sort -rn | head -20
 ```
 

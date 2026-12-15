@@ -3,7 +3,7 @@ name: rust
 description: Use when writing Rust or resolving borrow-checker, lifetime, and trait errors. Covers ownership models, error handling with thiserror and anyhow, async with Tokio, and safe abstractions over unsafe code. Trigger on "borrow checker won't let me", "lifetime may not live long enough", "thiserror or anyhow", "the trait bound is not satisfied".
 metadata:
   category: languages
-  version: 1.0.0
+  version: 1.1.0
   tags: [rust, ownership, lifetimes, tokio, error-handling]
 ---
 
@@ -89,18 +89,23 @@ pub fn get(key: &str) -> Result<Vec<u8>, StoreError> {
 **Async with timeout and cancellation:**
 
 ```rust
+use anyhow::Context;
 use tokio::time::{timeout, Duration};
 
-pub async fn fetch_with_deadline(url: &str) -> anyhow::Result<String> {
-    let body = timeout(Duration::from_secs(5), reqwest::get(url))
+pub async fn fetch_with_deadline(client: &reqwest::Client, url: &str) -> anyhow::Result<String> {
+    // The deadline covers the whole exchange. Timing out only the send would
+    // leave a server that trickles its body able to hold the task forever.
+    let exchange = async {
+        client.get(url).send().await?.error_for_status()?.text().await
+    };
+    timeout(Duration::from_secs(5), exchange)
         .await
-        .context("request timed out after 5s")?
-        .context("request failed")?
-        .text()
-        .await?;
-    Ok(body)
+        .with_context(|| format!("{url} timed out after 5s"))?
+        .with_context(|| format!("{url} failed"))
 }
 ```
+
+Pass one `reqwest::Client` around; it holds the connection pool. A 404 or 500 is `Ok` in `reqwest` until you call `error_for_status`.
 
 ## Notes
 

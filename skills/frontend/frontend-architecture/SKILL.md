@@ -3,7 +3,7 @@ name: frontend-architecture
 description: Use when structuring a frontend codebase. Covers module and folder organization, state boundaries, data-fetching layers, build configuration, and keeping a large application navigable. Trigger on "how should i structure this frontend", "our components folder is a mess", "where should data fetching live", "set up a frontend monorepo". Do not use for component-level state and hooks — see the react skill.
 metadata:
   category: frontend
-  version: 1.0.0
+  version: 1.1.0
   tags: [architecture, structure, state, bundling, monorepo]
 ---
 
@@ -51,7 +51,7 @@ Structure a frontend so that a new engineer can find the code for a feature in u
 ## Best Practices
 
 - A `utils/` folder is where code goes to be forgotten. If a function belongs to a feature, keep it in the feature.
-- Barrel files (`index.ts` re-exporting everything) defeat tree-shaking and create import cycles. Import from the source module.
+- Barrel files (`index.ts` re-exporting everything) defeat tree-shaking and create import cycles. Import from the source module. The one exception is a feature's public `index.ts`, which the app layer imports; keep it to the few names the app needs.
 - Route-level code splitting is nearly free and pays for itself immediately. Component-level splitting rarely does.
 - Do not put server data in a global store. It has staleness, refetch, and error semantics that a store does not model — you will rebuild a query library, badly.
 - A shared component library inside the app is fine. Extracting it into a package before a second consumer exists is premature.
@@ -80,29 +80,47 @@ src/
 
 ```javascript
 // eslint.config.js — the boundary is enforced, not merely documented.
-{
-  rules: {
-    "import/no-restricted-paths": ["error", {
-      zones: [{
-        target: "./src/features/*",
-        from: "./src/features/*",
-        message: "Features must not import each other. Move shared code to src/shared.",
+import { readdirSync } from "node:fs";
+import importPlugin from "eslint-plugin-import";
+
+const features = readdirSync("./src/features");
+
+export default [
+  {
+    files: ["src/**/*.{js,jsx,ts,tsx}"],
+    plugins: { import: importPlugin },
+    rules: {
+      "import/no-restricted-paths": ["error", {
+        zones: [
+          // One zone per feature, with itself as the exception. A single zone
+          // over features/* would also forbid a feature importing its own files.
+          ...features.map((name) => ({
+            target: `./src/features/${name}`,
+            from: "./src/features",
+            except: [`./${name}`],
+            message: "Features must not import each other. Move shared code to src/shared.",
+          })),
+          { target: "./src/shared", from: ["./src/features", "./src/app"] },
+        ],
       }],
-    }],
+    },
   },
-}
+];
 ```
 
 **A bundle budget that fails the build:**
 
 ```json
 {
-  "bundlesize": [
-    { "path": "dist/assets/index-*.js", "maxSize": "180 kB", "compression": "brotli" },
-    { "path": "dist/assets/checkout-*.js", "maxSize": "90 kB", "compression": "brotli" }
+  "scripts": { "size": "size-limit" },
+  "size-limit": [
+    { "path": "dist/assets/index-*.js", "limit": "180 kB" },
+    { "path": "dist/assets/checkout-*.js", "limit": "90 kB" }
   ]
 }
 ```
+
+Run `size` in CI after the build. It measures the Brotli-compressed size and exits non-zero over the limit.
 
 ## Notes
 

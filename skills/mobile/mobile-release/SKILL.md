@@ -3,7 +3,7 @@ name: mobile-release
 description: Use when preparing a mobile app for release. Covers versioning, signing, staged rollout, crash monitoring, store review requirements, and rollback when an update goes wrong. Trigger on "ready to submit to the app store", "app got rejected in review", "crash rate spiked after the update", "set up a staged rollout". Do not use for general CI pipeline design — see the ci-cd skill.
 metadata:
   category: mobile
-  version: 1.0.0
+  version: 1.1.0
   tags: [release, app-store, play-store, ci-cd, rollout]
 ---
 
@@ -47,7 +47,7 @@ Ship a mobile release safely. Unlike a web deploy, a bad mobile release cannot b
 3. **Ship behind a flag** — Anything risky is remotely toggleable. A feature flag is the only rollback a mobile app has.
 4. **Stage the rollout** — 1%, then 10%, then 50%, then 100%, with at least a day between steps. Watch the crash-free rate at each stage.
 5. **Define the abort criteria before you start** — For example: crash-free sessions below 99.5%, or any new crash affecting more than 0.1% of sessions. Halt the rollout automatically, do not debate it.
-6. **Keep the previous build ready** — On Android you can halt a staged rollout; on iOS you can only submit a new build. Have one prepared.
+6. **Keep the previous build ready** — On Android you can halt a staged rollout; on iOS you can pause a phased release, for up to 30 days in total, though anyone can still install the version by hand. Neither one removes the bad build from a device that has it, so the fix is always a new build. Have one prepared.
 
 ## Best Practices
 
@@ -70,18 +70,38 @@ Ship a mobile release safely. Unlike a web deploy, a bad mobile release cannot b
       --track production \
       --rollout 0.01 \
       --aab app/build/outputs/bundle/release/app-release.aab
+```
 
-- name: Guard the rollout
-  run: |
-    # 6 hours of soak, then check the crash-free session rate before proceeding.
-    sleep 21600
-    RATE=$(crashlytics-cli crash-free-rate --version "$VERSION" --window 6h)
-    echo "crash-free sessions: ${RATE}%"
-    if (( $(echo "$RATE < 99.5" | bc -l) )); then
-      fastlane supply --track production --rollout 0 --skip-upload-aab   # halt
-      echo "::error::Rollout halted: crash-free rate ${RATE}% is below the 99.5% threshold"
-      exit 1
-    fi
+```yaml
+# .github/workflows/rollout-guard.yml (excerpt) — enable it while a rollout is live.
+# A schedule, not a sleep in the release job: a hosted runner kills a job at 6 hours.
+on:
+  schedule:
+    - cron: "17 * * * *"
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      # ...checkout, fastlane, and Play credentials, then:
+      - name: Halt the rollout if it is crashing
+        run: |
+          # Your script, querying the crash reporter's API or data export.
+          # Prints: <crash-free session percentage> <session count>
+          read -r RATE SESSIONS <<< "$(./scripts/crash-free-rate "$VERSION_CODE")"
+          echo "crash-free sessions: ${RATE}% of ${SESSIONS}"
+
+          if (( SESSIONS < 5000 )); then
+            echo "Too few sessions to judge. Checking again next hour."
+          elif awk -v rate="$RATE" 'BEGIN { exit !(rate < 99.5) }'; then
+            # "halted" is a release status. A rollout fraction of 0 is not a halt.
+            fastlane supply --track production --version_code "$VERSION_CODE" \
+              --release_status halted --rollout 0.01 \
+              --skip_upload_aab --skip_upload_apk --skip_upload_metadata \
+              --skip_upload_changelogs --skip_upload_images --skip_upload_screenshots
+            echo "::error::Rollout halted: ${RATE}% is below the 99.5% threshold"
+            exit 1
+          fi
 ```
 
 **A kill switch that makes the release recoverable:**

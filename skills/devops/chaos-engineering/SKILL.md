@@ -3,7 +3,7 @@ name: chaos-engineering
 description: Use when verifying a system's resilience by injecting controlled failure. Covers hypothesis-driven experiments, blast-radius control, failure injection techniques, and running game days safely. Trigger on "does our failover actually work", "plan a game day", "kill a node in staging and see what breaks". Do not use for load or stress testing — see the performance-testing skill; for SLOs and degradation policy, see the site-reliability skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [chaos, resilience, testing, failure-injection, game-day]
 ---
 
@@ -99,15 +99,16 @@ Result: HYPOTHESIS FALSIFIED.
 The cache fallback worked. The circuit breaker did not open — it was
 configured to trip on connection errors, and a 503 is a successful
 connection with an error status. Checkout latency rose from 180ms to
-2.9s because every request waited for the full 3s pricing timeout before
-falling back.
+2.9s because the pricing client retried every 503 three times, backing off
+0.4s, 0.8s, and 1.5s, before falling back to the cache.
 
 Success rate stayed at 99.4% (the hypothesis' headline claim held), so a
 naive pass/fail on the steady-state metric alone would have reported
 success and left a latent latency bomb in place.
 
-Fix: trip the breaker on 5xx as well as connection failure; reduce the
-pricing timeout from 3s to 400ms, which is above p99.9 for that call.
+Fix: trip the breaker on 5xx as well as connection failure, and stop
+retrying a call that has a cached fallback. Next experiment: the same
+service slow instead of failing, to test the 3s timeout.
 ```
 
 ## Notes

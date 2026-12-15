@@ -3,7 +3,7 @@ name: structured-output
 description: Use when an LLM must return machine-readable data. Covers schema design for models, native structured-output modes, validation and repair, and extraction that survives contact with messy input. Trigger on "llm returns invalid json", "extract fields from these emails", "classify tickets into fixed categories". Do not use for scraping web pages — see the web-data-extraction skill; for general prompt quality, see the prompt-engineering skill.
 metadata:
   category: ai
-  version: 1.0.0
+  version: 1.1.0
   tags: [structured-output, json, extraction, schema, validation]
 ---
 
@@ -51,6 +51,8 @@ Get reliably parseable, correctly typed data out of a language model. The naive 
 ## Best Practices
 
 - Structured-output mode makes the output *parseable*, not *correct*. It guarantees the shape; it guarantees nothing about the values. Validate the semantics separately.
+- Check the stop reason first. A response truncated at the token limit, or a refusal, does not match the schema even in strict mode.
+- Strict modes accept a subset of JSON Schema. Open-ended maps (`dict[str, str]`) are rejected, and numeric or length bounds are rejected or ignored. Use a list of named pairs for a map, and check bounds in code.
 - An enum is more reliable than a string with instructions. If there are five valid categories, the schema should permit exactly five values.
 - Deeply nested schemas degrade accuracy. Flatten where you can; a model fills a flat object of ten fields far more reliably than a three-level tree.
 - Always allow null, and say what null means. Forcing a value into every field is how you get hallucinated data that looks perfectly well-formed.
@@ -62,8 +64,16 @@ Get reliably parseable, correctly typed data out of a language model. The naive 
 **A schema that guides the model:**
 
 ```python
+from datetime import date
+from typing import Literal, get_args
+
 from pydantic import BaseModel, Field
-from typing import Literal
+
+AuditedField = Literal["invoice_number", "total_cents", "currency", "due_date"]
+
+class SourceQuote(BaseModel):
+    field: AuditedField
+    text: str = Field(description="The exact text from the document, copied verbatim.")
 
 class ExtractedInvoice(BaseModel):
     invoice_number: str | None = Field(
@@ -78,16 +88,17 @@ class ExtractedInvoice(BaseModel):
         description="ISO code, inferred from the currency symbol or explicit code. "
                     "Null if genuinely ambiguous — do not assume USD."
     )
-    due_date: date | None
+    due_date: date | None = Field(
+        description="The payment due date. Null if the document states only terms "
+                    "such as 'net 30' without a date."
+    )
     confidence: float = Field(
-        ge=0, le=1,
-        description="Your confidence that every extracted field is correct. "
+        description="From 0 to 1: your confidence that every extracted field is correct. "
                     "Below 0.7 if the document is unclear, is not an invoice, "
                     "or if you had to guess any field."
     )
-    source_quotes: dict[str, str] = Field(
-        description="For each non-null field, the exact text from the document "
-                    "that supports it. This is used for audit."
+    source_quotes: list[SourceQuote] = Field(
+        description="One entry for every non-null field above. This is used for audit."
     )
 ```
 
@@ -116,22 +127,36 @@ async def extract(document: str) -> ExtractedInvoice | HumanReview:
     return result
 
 
+def normalize(text: str) -> str:
+    return " ".join(text.split()).casefold()     # line wraps must not fail the match
+
+
 def validate_semantics(inv: ExtractedInvoice, document: str) -> list[str]:
     errors = []
+    if not 0 <= inv.confidence <= 1:
+        errors.append("confidence must be between 0 and 1")
     if inv.total_cents is not None and inv.total_cents <= 0:
         errors.append("total_cents must be positive")
     if inv.due_date and inv.due_date.year < 2000:
         errors.append(f"due_date {inv.due_date} is implausible")
-    # The strongest check available: every quoted span must exist in the source.
-    for field, quote in inv.source_quotes.items():
-        if quote not in document:
-            errors.append(f"source_quote for '{field}' does not appear in the document — "
+    # The strongest check available: every value needs a quote, and the quote
+    # must exist in the source. Checking only the quotes supplied would let the
+    # model skip the check by omitting one.
+    source = normalize(document)
+    quotes = {q.field: normalize(q.text) for q in inv.source_quotes}
+    for field in get_args(AuditedField):
+        if getattr(inv, field) is None:
+            continue
+        if not quotes.get(field):
+            errors.append(f"'{field}' has a value but no source quote")
+        elif quotes[field] not in source:
+            errors.append(f"source quote for '{field}' does not appear in the document — "
                           f"this field is likely hallucinated")
     return errors
 ```
 
 ## Notes
 
-- The `source_quotes` check above is the most effective anti-hallucination mechanism available for extraction: a value the model cannot quote from the document is a value it invented, and a simple substring check catches it.
+- The `source_quotes` check above is the most effective anti-hallucination mechanism available for extraction: a value the model cannot quote from the document is a value it invented, and a simple substring check catches it. It does not catch a real quote misread, such as the subtotal quoted as the total, so keep the semantic checks too.
 - Confidence scores from LLMs are poorly calibrated in absolute terms but useful relative to each other. Set the threshold by measuring on real data, not by intuition.
 - If accuracy is critical, extract twice with different prompts and flag disagreements for review. It doubles the cost and catches most of what a single pass misses.

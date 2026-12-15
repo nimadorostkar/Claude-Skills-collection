@@ -3,7 +3,7 @@ name: graphql
 description: Use when designing or operating a GraphQL API. Covers schema design, resolver performance and DataLoader batching, query cost limiting, error handling, and federation. Trigger on "graphql query is slow", "n+1 in my resolvers", "set up dataloader", "limit query depth on our graphql endpoint". Do not use for REST endpoint design — see the api-design skill.
 metadata:
   category: backend
-  version: 1.0.0
+  version: 1.1.0
   tags: [graphql, schema, dataloader, federation, performance]
 ---
 
@@ -52,7 +52,7 @@ Design a GraphQL schema that models the domain rather than the database, and ope
 
 - Never expose an unbounded list field. Use the Connection pattern with a `first`/`after` cap.
 - `DataLoader` instances are per-request. A shared loader is a cache-poisoning bug across users.
-- Changing a field from nullable to non-null is a breaking change for clients that handle null; the reverse is breaking for clients that do not. Get it right before launch.
+- Nullability changes are safe in one direction only, and the direction flips between outputs and inputs. An output field can go from nullable to non-null; the reverse breaks clients that never check for null. An argument or input field can go from required to optional; the reverse breaks every caller that omits it. When unsure, ship outputs nullable.
 - Do not version a GraphQL schema. Add fields, deprecate old ones with `@deprecated(reason:)`, and remove them once usage reaches zero.
 - Instrument per-field resolver latency. The slow field is never the one you would guess.
 - Introspection on a public production endpoint is a reconnaissance gift. Disable it or restrict it.

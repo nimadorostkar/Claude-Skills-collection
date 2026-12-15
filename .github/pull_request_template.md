@@ -13,6 +13,7 @@
 ## Checklist
 
 - [ ] `python scripts/validate.py` passes
+- [ ] Changed examples were run, and quoted numbers recomputed
 - [ ] `python scripts/build_index.py` re-run and its changes committed
 - [ ] `metadata.version` bumped if the guidance changed
 - [ ] The description has trigger phrasings and a "Do not use for … — see the … skill" boundary where a neighbour exists

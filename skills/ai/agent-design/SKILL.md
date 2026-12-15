@@ -3,7 +3,7 @@ name: agent-design
 description: Use when building an LLM agent that uses tools over multiple steps. Covers tool design, the agent loop, error recovery, termination, human checkpoints, and knowing when an agent is the wrong architecture. Trigger on "my agent keeps looping", "agent calls the wrong tool", "build an agent that can use our api". Do not use for delegating work to a subagent — see the subagents skill; for building the MCP server that exposes tools, see the mcp-server skill.
 metadata:
   category: ai
-  version: 1.0.0
+  version: 1.1.0
   tags: [agents, tools, llm, orchestration, autonomy]
 ---
 
@@ -53,7 +53,7 @@ Build LLM agents that complete tasks reliably and fail safely. The two failure m
 
 - The tool description is the prompt. Most agent misbehavior is a tool whose description does not clearly say when it applies.
 - Fewer, well-chosen tools beat many overlapping ones. An agent with thirty tools spends its reasoning deciding between them.
-- An agent with no termination condition will loop. Detect "no progress" explicitly: the same tool call with the same arguments twice means it is stuck, not persevering.
+- An agent with no termination condition will loop. Detect "no progress" explicitly: the same tool call with the same arguments returning the same result means it is stuck, not persevering. Compare the result too, or a test suite re-run after each fix looks like a loop.
 - Do not give an agent a destructive tool without a confirmation step. Confidence is not competence, and the model has plenty of the former.
 - Return structured, pruned tool results. A tool that dumps 50 KB of JSON burns the context budget the agent needs to think.
 - Prefer a small, verifiable step to a large, plausible one. An agent that writes one function and runs the test is more reliable than one that writes the whole module and declares success.
@@ -68,7 +68,6 @@ def search_orders(
     customer_email: str | None = None,
     status: Literal["open", "paid", "shipped", "cancelled"] | None = None,
     placed_after: date | None = None,
-    limit: int = 20,
 ) -> str:
     """Search for orders. Use this to find an order when you do not know its ID.
 
@@ -83,7 +82,9 @@ def search_orders(
         # An error the model can actually act on.
         return "Error: provide at least one of customer_email, status, or placed_after."
 
-    orders = db.search(...)[:limit]
+    orders = db.orders.search(
+        customer_email=customer_email, status=status, placed_after=placed_after, limit=20,
+    )
     if not orders:
         return "No orders matched. Try widening the date range or removing the status filter."
 
@@ -97,10 +98,16 @@ def search_orders(
 **A loop that terminates, with a checkpoint before anything irreversible:**
 
 ```python
-async def run(task: str, max_steps: int = 25, token_budget: int = 200_000) -> Result:
-    history, tokens_used, recent_calls = [], 0, deque(maxlen=3)
+async def run(
+    task: str, max_steps: int = 25, token_budget: int = 200_000, max_seconds: float = 600,
+) -> Result:
+    history, tokens_used, seen = [], 0, Counter()
+    deadline = time.monotonic() + max_seconds
 
     for step in range(max_steps):
+        if time.monotonic() > deadline:
+            return Result.halted("time limit reached", history)
+
         response = await model.complete(task, history, tools=TOOLS)
         tokens_used += response.usage.total
 
@@ -110,29 +117,37 @@ async def run(task: str, max_steps: int = 25, token_budget: int = 200_000) -> Re
         if response.is_final:
             return Result.done(response.text, history)
 
-        call = response.tool_call
+        history.append(response.message)           # the calls must precede their results
+        results = []
+        for call in response.tool_calls:           # one turn can request several
+            output = await run_tool(call)
+            results.append(tool_result(call, output))
 
-        # No-progress detection: the same call twice in a row means it is stuck.
-        signature = (call.name, json.dumps(call.args, sort_keys=True))
-        if recent_calls.count(signature) >= 2:
-            return Result.halted(f"looping on {call.name} with identical arguments", history)
-        recent_calls.append(signature)
+            # No-progress detection: same call, same arguments, same answer.
+            signature = (call.name, json.dumps(call.args, sort_keys=True), output)
+            seen[signature] += 1
+            if seen[signature] == 3:
+                return Result.halted(f"looping on {call.name}: same result 3 times", history)
 
-        # Irreversible actions require a human. The agent proposes; it does not decide.
-        if call.name in DESTRUCTIVE_TOOLS:
-            approval = await request_approval(call, reason=response.reasoning)
-            if not approval.granted:
-                history.append(tool_result(call, f"Denied by operator: {approval.reason}"))
-                continue
-
-        result = await execute(call)
-        history.append(tool_result(call, result))
+        history.append(results)                    # every call is answered, in one message
 
     return Result.halted(f"step limit ({max_steps}) reached without completing", history)
+
+
+async def run_tool(call: ToolCall) -> str:
+    # Irreversible actions require a human. The agent proposes; it does not decide.
+    if call.name in DESTRUCTIVE_TOOLS:
+        approval = await request_approval(call)
+        if not approval.granted:
+            return f"Denied by operator: {approval.reason}"
+    try:
+        return await execute(call)
+    except ToolError as error:
+        return f"Error: {error}"                   # the model can recover from this
 ```
 
 ## Notes
 
-- The single most common agent failure is repeating an identical tool call because the result did not contain what it expected. Detecting a repeated call with identical arguments catches this in one extra line of code.
+- The single most common agent failure is repeating an identical tool call because the result did not contain what it expected. Counting identical calls that return identical results catches this in three lines of code.
 - An agent that can read but not write is dramatically safer and covers more use cases than most people assume. Start read-only and add write tools one at a time, each with a checkpoint.
 - Cost per task is the metric that determines whether an agent is viable. Measure it early — a task that takes 40 tool calls at $0.30 each is not a product feature, it is a demo.

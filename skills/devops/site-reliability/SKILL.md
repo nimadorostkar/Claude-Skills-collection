@@ -3,7 +3,7 @@ name: site-reliability
 description: Use when establishing reliability practice. Covers SLOs and error budgets, capacity planning, graceful degradation, load shedding, retry and timeout policy, and the arithmetic of availability. Trigger on "what slo should we set", "how many nines can we promise", "retries are causing a retry storm". Do not use for instrumentation and alert wiring — see the observability skill; for injecting faults to test failure paths, see the chaos-engineering skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [sre, slo, reliability, resilience, capacity]
 ---
 
@@ -99,11 +99,28 @@ class RetryBudget:
         self.requests = SlidingWindowCounter(window)
         self.retries = SlidingWindowCounter(window)
 
-    def allow_retry(self) -> bool:
-        total = self.requests.count()
-        if total < 20:                       # too little data; permit
-            return True
-        return self.retries.count() < total * self.ratio
+    def record_request(self) -> None:
+        self.requests.add()
+
+    def try_retry(self) -> bool:
+        """Spend one retry from the budget, or return False."""
+        # The floor keeps a low-traffic service able to retry at all.
+        allowance = max(3, self.requests.count() * self.ratio)
+        if self.retries.count() >= allowance:
+            return False
+        self.retries.add()
+        return True
+
+
+async def call_pricing(request: Request) -> Response:
+    budget.record_request()                  # first attempts only, never retries
+    for attempt in range(3):
+        try:
+            return await client.send(request, timeout=0.4)
+        except RetryableError:
+            if attempt == 2 or not budget.try_retry():
+                raise
+            await asyncio.sleep(random.uniform(0, 0.1 * 2**attempt))   # full jitter
 ```
 
 ## Notes

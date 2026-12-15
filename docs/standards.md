@@ -107,7 +107,10 @@ Below about 60 lines, ask whether the skill is thin enough that it should be a s
 - No attribution, no source URLs, no "adapted from".
 - No emoji.
 - Every internal link resolves — in skills, and in the README, docs, category indexes, and examples.
+- Every code fence is closed and names its language. An example that contains a fence needs a longer one around it: four backticks outside three.
+- Every `python`, `json`, and `yaml` example parses.
+- In a skill that bundles files, every `scripts/`, `references/`, or `assets/` path the body names exists, and every bundled file is named in the body.
 
 `python scripts/build_index.py` regenerates `docs/catalog.md`, `categories/*.md`, and `.claude-plugin/marketplace.json` from the skills. Never edit those by hand; CI fails if they are stale.
 
-Both run in CI. It does not check whether the skill is any good — that is what review is for.
+Both run in CI, with the tests beside the validator and the bundled scripts. The validator does not check whether the skill is any good — that is what review is for.

@@ -3,7 +3,7 @@ name: postgres
 description: Use when working with PostgreSQL specifically. Covers indexing, MVCC and vacuum, connection pooling, partitioning, JSONB, replication, and the operational realities that separate Postgres from generic SQL. Trigger on "postgres table is bloated", "autovacuum isn't keeping up", "set up pgbouncer", "add a column without locking the table". Do not use for slow queries on any engine — see the database-performance skill.
 metadata:
   category: data
-  version: 1.0.0
+  version: 1.1.0
   tags: [postgres, database, indexing, vacuum, replication]
 ---
 
@@ -47,16 +47,16 @@ Operate PostgreSQL well: understand what MVCC costs you, why the table is bloate
 2. **Index for the access pattern** — Equality columns first in a composite index, then the range or sort column. Add partial indexes for the filters that dominate.
 3. **Watch the dead tuples** — Every `UPDATE` writes a new row version and leaves the old one dead. A hot table with default autovacuum settings will bloat and slow down.
 4. **Pool the connections** — Each Postgres connection is a process with real memory cost. Beyond a few hundred, performance degrades. PgBouncer in transaction mode is the standard answer.
-5. **Migrate without locking** — `CREATE INDEX CONCURRENTLY`. Add columns nullable, backfill in batches, then set defaults and constraints with `NOT VALID` followed by `VALIDATE`.
+5. **Migrate without locking** — `CREATE INDEX CONCURRENTLY`. Add a column with a constant default directly. For a computed value, add it nullable, backfill in batches, then add constraints with `NOT VALID` followed by `VALIDATE`.
 6. **Set a lock timeout** — Before any DDL: `SET lock_timeout = '3s'`. A migration that waits behind a long transaction will queue every subsequent query behind itself.
 
 ## Best Practices
 
-- `ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT <value>` is safe on Postgres 11+ (no table rewrite). Adding a `CHECK` constraint or a foreign key still requires a scan — use `NOT VALID`, then `VALIDATE CONSTRAINT` separately.
+- `ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT <value>` is safe on Postgres 11+ when the default is constant. A volatile default such as `gen_random_uuid()` still rewrites the table under an exclusive lock. Adding a `CHECK` constraint or a foreign key still requires a scan — use `NOT VALID`, then `VALIDATE CONSTRAINT` separately.
 - An unused index is a write-amplification tax paid on every insert and update. `pg_stat_user_indexes` shows which have never been scanned. Drop them.
 - Autovacuum defaults are tuned for a small database. On a high-write table, lower `autovacuum_vacuum_scale_factor` for that table specifically.
 - `idle in transaction` connections hold locks and block vacuum indefinitely. Set `idle_in_transaction_session_timeout`.
-- PgBouncer in transaction mode breaks prepared statements, `LISTEN/NOTIFY`, and session-level `SET`. Know this before adopting it, not after.
+- PgBouncer in transaction mode breaks `LISTEN/NOTIFY`, session-level `SET`, session advisory locks, and SQL-level `PREPARE`. Protocol-level prepared statements, which most drivers use, work from version 1.21 with `max_prepared_statements` set. Know this before adopting it, not after.
 - Replicas serve read traffic but lag. A read-after-write on a replica will see stale data — route the read to the primary or accept it.
 
 ## Examples
@@ -64,6 +64,10 @@ Operate PostgreSQL well: understand what MVCC costs you, why the table is bloate
 **A migration on a large table that takes no meaningful lock:**
 
 ```sql
+-- First, before any DDL: give up rather than queue behind a long transaction,
+-- because every later query on the table queues behind the waiting ALTER.
+SET lock_timeout = '3s';
+
 -- Adding a NOT NULL column with a default: safe and instant on PG 11+.
 ALTER TABLE orders ADD COLUMN currency text NOT NULL DEFAULT 'USD';
 
@@ -77,8 +81,9 @@ ALTER TABLE orders VALIDATE CONSTRAINT orders_customer_fk;
                                           -- scans, but takes only a SHARE UPDATE
                                           -- EXCLUSIVE lock: writes continue.
 
--- An index without blocking writes:
-SET lock_timeout = '3s';                  -- do not queue behind a long transaction
+-- An index without blocking writes. It waits for older transactions by design,
+-- so a lock timeout here would abort it and leave an invalid index behind.
+SET lock_timeout = 0;
 CREATE INDEX CONCURRENTLY idx_orders_customer_created
   ON orders (customer_id, created_at DESC)
   WHERE deleted_at IS NULL;

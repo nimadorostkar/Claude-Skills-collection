@@ -3,7 +3,7 @@ name: market-regime
 description: Use when characterizing the current market environment. Covers trend and volatility regimes, risk-on versus risk-off signals, macro context, and matching strategy to regime rather than fighting it. Trigger on "what kind of market are we in", "is it risk on or risk off right now", "my strategy stopped working this year". Do not use for advance-decline and participation internals — see the market-breadth skill.
 metadata:
   category: finance
-  version: 1.0.0
+  version: 1.1.0
   tags: [regime, macro, volatility, risk-on, environment]
 ---
 
@@ -87,22 +87,31 @@ def regime(market: MarketData) -> RegimeReport:
         > market.sector_returns_63d[["tech", "discretionary", "financials"]].mean()
     )
 
+    favors, punishes = STRATEGY_FIT[(trend, vol)]
+
     return RegimeReport(
         trend=trend,
         volatility=f"{vol_level}_{vol}",
         risk_appetite="off" if (credit_stress or defensive_leading) else "on",
 
-        favors=STRATEGY_FIT[(trend, vol)],
-        punishes=STRATEGY_ANTI_FIT[(trend, vol)],
+        favors=favors,
+        punishes=punishes,
     )
 
 
+# (trend, volatility) -> (favors, punishes). Every combination is present: a gap
+# in this table is a crash on the day the market enters an unusual regime.
 STRATEGY_FIT = {
-    ("trending_up", "contracting"):  ["trend-following", "momentum", "breakouts"],
-    ("trending_up", "expanding"):    ["reduce size", "tighten stops"],
-    ("range", "contracting"):        ["mean-reversion", "premium selling"],
-    ("range", "expanding"):          ["cash", "wait"],
-    ("trending_down", "expanding"):  ["cash", "defensive", "hedges"],
+    ("trending_up", "contracting"):   (["trend-following", "momentum", "breakouts"], ["shorting"]),
+    ("trending_up", "stable"):        (["trend-following", "momentum"], ["shorting"]),
+    ("trending_up", "expanding"):     (["reduced size", "wider stops on smaller positions"], ["short volatility"]),
+    ("range", "contracting"):         (["mean-reversion", "premium selling"], ["trend-following"]),
+    ("range", "stable"):              (["mean-reversion"], ["trend-following", "breakouts"]),
+    ("range", "expanding"):           (["mean-reversion at the extremes", "reduced size", "cash"],
+                                       ["breakouts", "trend-following", "short volatility"]),
+    ("trending_down", "contracting"): (["trend-following, short side", "cash"], ["buying dips"]),
+    ("trending_down", "stable"):      (["trend-following, short side", "cash"], ["buying dips"]),
+    ("trending_down", "expanding"):   (["cash", "defensive", "hedges"], ["buying dips", "short volatility"]),
 }
 ```
 

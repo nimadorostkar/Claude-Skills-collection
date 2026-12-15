@@ -3,7 +3,7 @@ name: aws-serverless
 description: Use when building serverless systems on AWS. Covers Lambda design, cold starts, event-driven patterns with EventBridge and SQS, idempotency, step functions, and the limits that shape the architecture. Trigger on "lambda cold starts are killing latency", "sqs messages processed twice". Do not use for container workloads on a cluster — see the kubernetes skill; for broker-agnostic events, see the event-driven-architecture skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [serverless, lambda, eventbridge, sqs, step-functions]
 ---
 
@@ -51,7 +51,8 @@ Build serverless systems that handle retries and partial failure correctly. The 
 
 ## Best Practices
 
-- `reportBatchItemFailures` on every SQS event-source mapping. Without it, one bad message in a batch of ten reprocesses the nine good ones on every retry.
+- `ReportBatchItemFailures` on every SQS event-source mapping. Returning `batchItemFailures` without it does nothing: Lambda sees a successful invocation and deletes the failed messages. If the handler throws instead, one bad message in a batch of ten reprocesses the nine good ones on every retry.
+- Never mark an event processed before the work is done. If the work then fails, the retry sees the mark, skips the event, and the message is lost.
 - Set `maximumConcurrency` on the SQS event source, or a busy queue will scale Lambda until it exhausts your database connections.
 - Reserved concurrency protects the rest of the account from one function's burst. Provisioned concurrency eliminates cold starts and costs money continuously — use it only on latency-critical paths.
 - A Lambda in a VPC that needs internet access requires a NAT gateway. That is an hourly charge and a bandwidth charge for what looked like a free architecture.
@@ -63,34 +64,39 @@ Build serverless systems that handle retries and partial failure correctly. The 
 **SQS handler: partial batch failure plus idempotency:**
 
 ```typescript
-export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
-  const batchItemFailures: SQSBatchItemFailure[] = [];
+import { BatchProcessor, EventType, processPartialResponse } from "@aws-lambda-powertools/batch";
+import { IdempotencyConfig, makeIdempotent } from "@aws-lambda-powertools/idempotency";
+import { DynamoDBPersistenceLayer } from "@aws-lambda-powertools/idempotency/dynamodb";
+import type { Context, SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
 
-  for (const record of event.Records) {
-    try {
-      const order = JSON.parse(record.body) as OrderPlaced;
+const processor = new BatchProcessor(EventType.SQS);
+const config = new IdempotencyConfig({
+  eventKeyJmesPath: "eventId",
+  throwOnNoIdempotencyKey: true,
+  expiresAfterSeconds: 14 * 24 * 60 * 60,
+});
 
-      // Conditional write: the second delivery of the same event is a no-op.
-      await ddb.send(new PutItemCommand({
-        TableName: PROCESSED_TABLE,
-        Item: { pk: { S: `event#${order.eventId}` }, ttl: { N: String(ttl(14)) } },
-        ConditionExpression: "attribute_not_exists(pk)",
-      }));
+// Records "in progress" before the work and "completed" after it. If fulfil
+// throws, the record is deleted, so the redelivery runs it again.
+const fulfilOnce = makeIdempotent(fulfil, {
+  config,
+  persistenceStore: new DynamoDBPersistenceLayer({ tableName: process.env.IDEMPOTENCY_TABLE! }),
+});
 
-      await fulfil(order);
-    } catch (err) {
-      if (err instanceof ConditionalCheckFailedException) {
-        continue;                                    // already processed: succeed silently
-      }
-      // Fail only this message. The rest of the batch is acknowledged.
-      batchItemFailures.push({ itemIdentifier: record.messageId });
-      console.error("processing failed", { messageId: record.messageId, err });
-    }
-  }
+export const handler = async (event: SQSEvent, context: Context): Promise<SQSBatchResponse> => {
+  config.registerLambdaContext(context);         // lets a timed-out attempt expire
 
-  return { batchItemFailures };
+  // Reports only the messages that threw. The rest of the batch is acknowledged.
+  return processPartialResponse(
+    event,
+    (record: SQSRecord) => fulfilOnce(JSON.parse(record.body) as OrderPlaced),
+    processor,
+    { context },
+  );
 };
 ```
+
+The idempotency table cannot undo a call to another system. If `fulfil` charges a card and the function dies before the record is completed, the retry charges again unless `eventId` is also passed to the payment provider as its idempotency key.
 
 **Retries and DLQ declared, not assumed:**
 
@@ -103,6 +109,20 @@ Resources:
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt OrdersDlq.Arn
         maxReceiveCount: 5                # then it stops retrying and lands in the DLQ
+
+  OrdersDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600     # 14 days: time to notice, fix, and replay
+
+  OrdersMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt OrdersQueue.Arn
+      FunctionName: !Ref FulfilFunction
+      BatchSize: 10
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig: { MaximumConcurrency: 10 }   # protects the database
 ```
 
 ## Notes

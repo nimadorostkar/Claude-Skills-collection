@@ -3,7 +3,7 @@ name: architecture-decisions
 description: Use when a significant technical decision needs to be recorded. Produces Architecture Decision Records that capture context, options, the decision, and its consequences — so the reasoning survives the people who made it. Trigger on "write an adr for this", "document why we chose postgres", "record this decision", "nobody remembers why we did this". Do not use for designing the system itself — see the system-design skill.
 metadata:
   category: development
-  version: 1.0.0
+  version: 1.1.0
   tags: [adr, documentation, architecture, decision-record]
 ---
 
@@ -90,14 +90,20 @@ occurs once per night.
 
 ## Decision
 
-We will use Postgres transaction-level advisory locks, keyed by job name,
+We will use Postgres session-level advisory locks, keyed by job name,
 acquired at the start of each scheduled run. An instance that cannot
-acquire the lock exits immediately.
+acquire the lock exits immediately. The holder then checks `job_runs`,
+which has a unique key on (job, run_date), and exits if tonight's run is
+already recorded as finished.
 
 ## Consequences
 
 - No new infrastructure; the lock is released automatically if an instance
-  dies, because it is tied to the transaction.
+  dies, because it is tied to the connection. The connection must bypass
+  PgBouncer, whose transaction mode breaks session-level locks.
+- The lock alone is not enough. It prevents overlap, but an instance whose
+  clock runs late finds the lock free and repeats a finished job. The
+  `job_runs` check prevents that, at the cost of one more table.
 - Job scheduling now depends on Postgres availability. If Postgres is down,
   no jobs run — which is already true, since every job writes to it.
 - This does not generalize to jobs that must run without a database. If we

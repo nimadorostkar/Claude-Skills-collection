@@ -3,7 +3,7 @@ name: aws-cdk
 description: Use when defining AWS infrastructure with the CDK. Covers construct design, stack organization, environment configuration, testing infrastructure code, and safe deployment. Trigger on "cdk deploy wants to replace my database", "how should i split these cdk stacks", "write tests for my cdk construct". Do not use for HCL or OpenTofu code — see the terraform skill; for choosing the AWS architecture itself, see the cloud-architecture skill.
 metadata:
   category: devops
-  version: 1.0.0
+  version: 1.1.0
   tags: [aws, cdk, iac, typescript, cloudformation]
 ---
 
@@ -63,7 +63,10 @@ Define AWS infrastructure in a real programming language without losing the revi
 **An L3 construct that makes the right thing the default:**
 
 ```typescript
-export interface MonitoredFunctionProps extends NodejsFunctionProps {
+// Omitted from the props, so a caller cannot pass them at all.
+type Guaranteed = "logGroup" | "logRetention" | "deadLetterQueue" | "tracing";
+
+export interface MonitoredFunctionProps extends Omit<NodejsFunctionProps, Guaranteed> {
   readonly alarmTopic: ITopic;
 }
 
@@ -74,15 +77,21 @@ export class MonitoredFunction extends Construct {
   constructor(scope: Construct, id: string, props: MonitoredFunctionProps) {
     super(scope, id);
 
-    const dlq = new Queue(this, "Dlq", { retentionPeriod: Duration.days(14) });
+    const { alarmTopic, ...functionProps } = props;
 
     this.fn = new NodejsFunction(this, "Fn", {
+      // Defaults: a caller may override these.
       runtime: Runtime.NODEJS_22_X,
       architecture: Architecture.ARM_64,        // cheaper and faster
-      logRetention: RetentionDays.ONE_MONTH,    // otherwise logs are kept forever, billed forever
-      deadLetterQueue: dlq,
+
+      ...functionProps,
+
+      // Guarantees: after the spread, so nothing overrides them.
+      logGroup: new LogGroup(this, "Logs", {
+        retention: RetentionDays.ONE_MONTH,     // otherwise kept forever, billed forever
+      }),
+      deadLetterQueue: new Queue(this, "Dlq", { retentionPeriod: Duration.days(14) }),
       tracing: Tracing.ACTIVE,
-      ...props,
     });
 
     this.fn.metricErrors({ period: Duration.minutes(5) })
@@ -91,7 +100,7 @@ export class MonitoredFunction extends Construct {
         evaluationPeriods: 2,
         treatMissingData: TreatMissingData.NOT_BREACHING,
       })
-      .addAlarmAction(new SnsAction(props.alarmTopic));
+      .addAlarmAction(new SnsAction(alarmTopic));
   }
 }
 ```
@@ -118,6 +127,8 @@ test("uploads bucket is encrypted and blocks public access", () => {
 
 ## Notes
 
+- Spread order is the whole difference between a default and a guarantee. Properties before `...props` are suggestions; properties after it are enforced.
+- `logRetention` is deprecated in favour of `logGroup`. The old property deploys an extra Lambda just to set the retention.
 - Snapshot tests (`expect(Template.fromStack(stack)).toMatchSnapshot()`) are the cheapest protection against an unintended template change. Any diff becomes a deliberate decision to update the snapshot.
 - `cdk diff` output containing "requires replacement" on a database, an EIP, or anything with a name is the moment to stop and think. The CDK will happily execute it.
 - Renaming a construct ID changes the logical ID and therefore replaces the resource. If a rename is needed on a stateful resource, override the logical ID to keep it stable.

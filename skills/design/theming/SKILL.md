@@ -3,7 +3,7 @@ name: theming
 description: Use when building a theme or theming system for an interface. Covers token architecture, dark mode, contrast preservation across themes, and generating a coherent palette from a seed colour. Trigger on "add dark mode", "contrast breaks in dark mode", "white-label this app", "generate a palette from our brand color". Do not use for a component library's full token and API architecture — see the design-systems skill.
 metadata:
   category: design
-  version: 1.0.0
+  version: 1.1.0
   tags: [theming, dark-mode, tokens, color, css]
 ---
 
@@ -64,6 +64,8 @@ Build themes that remain readable and coherent when switched. Dark mode is not a
 
 ```css
 :root {
+  color-scheme: light;             /* form controls and scrollbars follow the theme */
+
   /* Light: surfaces are near-white; elevation is a shadow. */
   --color-bg:              oklch(99% 0 0);
   --color-surface:         oklch(100% 0 0);
@@ -79,6 +81,8 @@ Build themes that remain readable and coherent when switched. Dark mode is not a
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+
   /* Not an inversion. #121212-equivalent, not black: pure black causes
      halation with white text. */
   --color-bg:              oklch(15% 0.005 250);
@@ -99,6 +103,18 @@ Build themes that remain readable and coherent when switched. Dark mode is not a
 }
 ```
 
+**Applying the theme before the first paint:**
+
+```html
+<!-- Inline in <head>, above the stylesheet. From a bundle it runs too late, and
+     a user on the dark theme sees a white flash on every page load. -->
+<script>
+  document.documentElement.dataset.theme =
+    localStorage.getItem("theme") ??
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+```
+
 **Verifying contrast mechanically, in every theme:**
 
 ```typescript
@@ -109,7 +125,7 @@ const PAIRS = [
   ["--color-action-text","--color-action",  4.5],   // text on the button
 ] as const;
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
+for (const theme of ["light", "dark"] as const) {   // every theme you ship
   for (const [fg, bg, required] of PAIRS) {
     const ratio = contrastRatio(resolve(fg, theme), resolve(bg, theme));
     if (ratio < required) {
