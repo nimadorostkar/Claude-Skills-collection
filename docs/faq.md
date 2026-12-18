@@ -1,6 +1,6 @@
 # FAQ
 
-### Why 137 skills and not 400?
+### Why 139 skills and not 400?
 
 Because 263 candidates did not change what the agent did.
 
@@ -10,9 +10,15 @@ The test for inclusion is behavioral: run the task without the skill, run it wit
 
 ### Should I install all of them?
 
-No. Install the two or three categories you actually work in.
+No. Install the pack for the work you do: `essentials`, `web-frontend`, `python-backend`, `node-backend`, `devops-sre`, `ai-engineering`, `data-engineering`, or `knowledge-work`. Each is eight or nine skills.
 
-The context cost of 137 descriptions is real, and a backend engineer gains nothing from having twelve finance skills loaded. Add categories when you find yourself wanting them.
+The context cost of every installed description is real, and a backend engineer gains nothing from having twelve finance skills loaded. Add single skills or a category when you find yourself wanting them.
+
+### Why are there packs and categories?
+
+Categories are how the repository is organized. Packs are how people work. A React developer needs `typescript` from Languages, `react` from Frontend, and `e2e-playwright` from Testing; installing those three categories would bring 27 skills, C++ and Swift among them. The `web-frontend` pack is the eight that apply.
+
+Install one or the other for any given skill. A skill installed through both is loaded twice.
 
 ### A skill isn't loading when it should. Why?
 
@@ -32,7 +38,15 @@ description: >-
 
 ### Will these work with agents other than Claude?
 
-The format is a Markdown file with YAML frontmatter — nothing proprietary. Any agent with skill support can load them directly. Any agent without it can use the body as an injected briefing, or the library as a retrieval index. See [installation.md](installation.md).
+Yes. The skills follow the open Agent Skills format, which Codex, GitHub Copilot, Cursor, Gemini CLI, and many others load. `npx skills add nimadorostkar/Claude-Skills-collection` installs them into most of these, and `scripts/install.py --agent` covers the common directories without Node. Agents without skill support can use the body as an injected briefing, or the library as a retrieval index. See [installation.md](installation.md#other-agents).
+
+### Can I use them in claude.ai?
+
+Yes. Run `python3 scripts/install.py <skill> --zip <dir>` and upload each ZIP in Settings > Capabilities > Skills, with code execution turned on.
+
+### How do I call a skill explicitly?
+
+In Claude Code, type its name as a command. A plugin's skills are namespaced by the plugin: `/web-frontend:react`, `/backend:api-design`. Skills installed into `~/.claude/skills` are called by name alone: `/react`.
 
 ### Why is there so little "best practice" advice?
 

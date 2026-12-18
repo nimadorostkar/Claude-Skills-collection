@@ -31,7 +31,7 @@ except ImportError:  # pragma: no cover
     sys.exit("error: PyYAML is required — pip install pyyaml")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_index import CATEGORIES  # noqa: E402  (single source of truth)
+from build_index import CATEGORIES, PACKS  # noqa: E402  (single source of truth)
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
@@ -292,6 +292,38 @@ def check_docs() -> list[str]:
     return errors
 
 
+PACK_MIN, PACK_MAX = 4, 10
+
+
+def check_packs(known: set[str], packs=None, categories=None) -> list[str]:
+    """Every pack names real skills, and is small enough to be worth installing.
+
+    Pack, category, and skill names share one namespace, because install.py and
+    the plugin marketplace accept any of them by name.
+    """
+    packs = PACKS if packs is None else packs
+    categories = CATEGORIES if categories is None else categories
+    errors = []
+    for pack, (_, _, names) in packs.items():
+        where = f"scripts/build_index.py: pack `{pack}`"
+        if not NAME_FORMAT.match(pack):
+            errors.append(f"{where}: name must be lowercase kebab-case")
+        if pack in categories:
+            errors.append(f"{where}: has the same name as a category")
+        if pack in known:
+            errors.append(f"{where}: has the same name as a skill")
+        if missing := [n for n in names if n not in known]:
+            errors.append(f"{where}: names skills that do not exist: {', '.join(missing)}")
+        if dupes := sorted({n for n in names if names.count(n) > 1}):
+            errors.append(f"{where}: lists a skill twice: {', '.join(dupes)}")
+        if not PACK_MIN <= len(names) <= PACK_MAX:
+            errors.append(f"{where}: has {len(names)} skills; a pack holds {PACK_MIN}-{PACK_MAX}")
+    for cat in categories:
+        if cat in known:
+            errors.append(f"category `{cat}` has the same name as a skill")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--quiet", action="store_true")
@@ -316,6 +348,7 @@ def main() -> int:
 
     for path in paths:
         all_errors.extend(check(path, set(names)))
+    all_errors.extend(check_packs(set(names)))
     all_errors.extend(check_docs())
 
     if all_errors:
@@ -330,7 +363,7 @@ def main() -> int:
             by_cat[p.parent.parent.name] = by_cat.get(p.parent.parent.name, 0) + 1
         for cat in sorted(by_cat):
             print(f"  {cat:<15} {by_cat[cat]:>3}")
-        print(f"\nOK  {len(paths)} skills, {len(by_cat)} categories, 0 errors")
+        print(f"\nOK  {len(paths)} skills, {len(by_cat)} categories, {len(PACKS)} packs, 0 errors")
 
     return 0
 

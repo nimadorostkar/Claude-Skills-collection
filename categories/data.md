@@ -2,7 +2,7 @@
 
 Databases, schema design, and the pipelines that move data around.
 
-6 skills. Install just this category in Claude Code:
+7 skills. Install just this category in Claude Code:
 
 ```
 /plugin install data --marketplace nimadorostkar/Claude-Skills-collection
@@ -14,6 +14,7 @@ Databases, schema design, and the pipelines that move data around.
 | --- | --- |
 | [Data Modeling](../skills/data/data-modeling/SKILL.md) | Designing a schema |
 | [Data Quality](../skills/data/data-quality/SKILL.md) | Validating a dataset or building quality checks into a pipeline |
+| [Data Visualization](../skills/data/data-visualization/SKILL.md) | Turning data into a chart, or deciding how to show it |
 | [Database Performance](../skills/data/database-performance/SKILL.md) | A database is the bottleneck |
 | [Pandas](../skills/data/pandas/SKILL.md) | Analyzing or transforming tabular data in Python |
 | [PostgreSQL](../skills/data/postgres/SKILL.md) | Working with PostgreSQL specifically |

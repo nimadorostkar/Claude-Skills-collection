@@ -2,17 +2,17 @@
 """Generate the indexes from the skills themselves, so they cannot drift.
 
 Writes:
-    docs/catalog.md                  every skill, by category
+    docs/catalog.md                  every skill, by category, and the packs
     categories/<category>.md         one index per category
-    .claude-plugin/marketplace.json  one Claude Code plugin per category
+    .claude-plugin/marketplace.json  one Claude Code plugin per pack and per category
     assets/hero-<theme>.svg          the chart at the top of the README
-    README.md                        only the part between the skills markers
+    README.md                        only the parts between the packs and skills markers
 
     python scripts/build_index.py           # regenerate
     python scripts/build_index.py --check   # exit non-zero if anything is stale
 
-Never edit the generated files by hand. Change the skill, or the category
-metadata below, and re-run this.
+Never edit the generated files by hand. Change the skill, or the category and
+pack metadata below, and re-run this.
 """
 
 from __future__ import annotations
@@ -53,9 +53,44 @@ CATEGORIES: dict[str, tuple[str, str]] = {
     "business": ("Business", "Competitive analysis, product metrics, user research, and go-to-market work."),
 }
 
+# Role packs: one plugin per kind of work, drawing skills from any category.
+# A category plugin is too coarse for most people: a React developer who
+# installs languages, frontend, and testing gets 27 skills, C++ and Swift
+# among them, and every description costs context in every session. A pack is
+# the eight or nine skills that one stack needs. name -> (title, for whom, skills).
+# validate.py checks that every skill exists and every name is unique.
+PACKS: dict[str, tuple[str, str, list[str]]] = {
+    "essentials": ("Essentials", "Any developer, in any language", [
+        "code-review", "debugging", "bug-fix-protocol", "refactoring", "git-workflow",
+        "repository-exploration", "test-strategy", "security-review"]),
+    "web-frontend": ("Web frontend", "TypeScript, React, and Next.js", [
+        "typescript", "react", "nextjs", "frontend-architecture", "accessibility",
+        "web-performance", "e2e-playwright", "visual-qa"]),
+    "python-backend": ("Python backend", "APIs in FastAPI or Django, on Postgres", [
+        "python", "fastapi", "django", "api-design", "authentication", "postgres",
+        "database-performance", "background-jobs", "caching"]),
+    "node-backend": ("Node backend", "TypeScript services in NestJS, REST or GraphQL", [
+        "typescript", "nestjs", "api-design", "graphql", "authentication", "postgres",
+        "database-performance", "background-jobs", "caching"]),
+    "devops-sre": ("DevOps and SRE", "Containers, Kubernetes, Terraform, and on-call", [
+        "containers", "kubernetes", "terraform", "ci-cd", "observability",
+        "incident-response", "site-reliability", "network-troubleshooting"]),
+    "ai-engineering": ("AI engineering", "Shipping features built on an LLM", [
+        "llm-integration", "prompt-engineering", "context-engineering", "rag",
+        "structured-output", "llm-evaluation", "agent-design", "llm-cost-optimization",
+        "mcp-server"]),
+    "data-engineering": ("Data engineering", "SQL, pandas, Spark, and the charts at the end", [
+        "sql", "python", "pandas", "spark", "data-modeling", "data-quality", "postgres",
+        "data-visualization"]),
+    "knowledge-work": ("Knowledge work", "Documents, research, and analysis, no code required", [
+        "word-documents", "spreadsheets", "presentations", "pdf", "data-visualization",
+        "deep-research", "fact-checking", "editing", "meeting-notes"]),
+}
+
 SUMMARY_MAX = 110
 
 README_START, README_END = "<!-- skills:start -->", "<!-- skills:end -->"
+PACKS_START, PACKS_END = "<!-- packs:start -->", "<!-- packs:end -->"
 
 NAME_RE = re.compile(r"^name:\s*(\S+)\s*$", re.M)
 DESC_RE = re.compile(r"^description:\s*(.+?)(?=^\w+:)", re.M | re.S)
@@ -102,6 +137,14 @@ def catalog(by_cat: dict[str, list[dict]]) -> str:
     ]
     for cat, (title, _) in CATEGORIES.items():
         out.append(f"| [{title}](../categories/{cat}.md) | {len(by_cat[cat])} |")
+    paths = {s["name"]: s["path"] for skills in by_cat.values() for s in skills}
+    out += ["", "## Packs", "",
+            "A pack is the skills one kind of work needs, drawn from any category. "
+            "Install one with `/plugin install <pack> --marketplace " + REPO + "`.", "",
+            "| Pack | For | Skills |", "| --- | --- | --- |"]
+    for pack, (title, who, names) in PACKS.items():
+        links = ", ".join(f"[`{n}`](../{paths[n]}/SKILL.md)" for n in names)
+        out.append(f"| `{pack}` | {who} | {links} |")
     for cat, (title, blurb) in CATEGORIES.items():
         out += ["", f"## {title}", "", blurb, "", "| Skill | Purpose |", "| --- | --- |"]
         for s in by_cat[cat]:
@@ -125,34 +168,59 @@ def category_page(cat: str, skills: list[dict]) -> str:
 
 
 def marketplace(by_cat: dict[str, list[dict]]) -> str:
+    paths = {s["name"]: s["path"] for skills in by_cat.values() for s in skills}
     data = {
         "name": MARKETPLACE,
         "owner": {"name": REPO.split("/")[0]},
         "metadata": {
-            "description": "Production-grade skills for Claude Code, one plugin per category.",
+            "description": "Production-grade skills for Claude Code: a pack for your role, or a plugin per category.",
         },
         "plugins": [
-            {
-                "name": cat,
-                "description": f"{title} — {blurb}",
-                "source": "./",
-                "strict": False,
-                "category": cat,
-                "skills": [f"./{s['path']}" for s in by_cat[cat]],
-            }
-            for cat, (title, blurb) in CATEGORIES.items()
+            *(
+                {
+                    "name": pack,
+                    "description": f"{title} pack — {who}. Skills: {', '.join(names)}.",
+                    "source": "./",
+                    "strict": False,
+                    "category": "pack",
+                    "skills": [f"./{paths[n]}" for n in names],
+                }
+                for pack, (title, who, names) in PACKS.items()
+            ),
+            *(
+                {
+                    "name": cat,
+                    "description": f"{title} — {blurb}",
+                    "source": "./",
+                    "strict": False,
+                    "category": cat,
+                    "skills": [f"./{s['path']}" for s in by_cat[cat]],
+                }
+                for cat, (title, blurb) in CATEGORIES.items()
+            ),
         ],
     }
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
+def between(text: str, start: str, end: str, lines: list[str]) -> str:
+    """Replace what lies between two markers, markers kept."""
+    if text.count(start) != 1 or text.count(end) != 1:
+        sys.exit(f"error: README.md needs exactly one {start} and one {end}")
+    before, rest = text.split(start)
+    return before + "\n".join([start, *lines, "", end]) + rest.split(end)[1]
+
+
 def readme(by_cat: dict[str, list[dict]]) -> str:
-    """README.md with the skill browser between its markers redrawn."""
+    """README.md with the pack table and the skill browser redrawn."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    if text.count(README_START) != 1 or text.count(README_END) != 1:
-        sys.exit(f"error: README.md needs exactly one {README_START} and one {README_END}")
+    packs = [
+        "<!-- Generated by scripts/build_index.py. Do not edit by hand. -->", "",
+        "| Pack | For | Skills |", "| --- | --- | --- |",
+        *(f"| `{pack}` | {who} | {', '.join(names)} |" for pack, (_, who, names) in PACKS.items()),
+    ]
+    text = between(text, PACKS_START, PACKS_END, packs)
     out = [
-        README_START,
         "<!-- Generated by scripts/build_index.py. Do not edit by hand. -->", "",
         f"**{sum(len(s) for s in by_cat.values())} skills in {len(CATEGORIES)} categories.** "
         "Open one to see its skills and its install line.",
@@ -166,8 +234,7 @@ def readme(by_cat: dict[str, list[dict]]) -> str:
         ]
         out += [f"| [`{s['name']}`]({s['path']}/SKILL.md) | {s['summary']} |" for s in by_cat[cat]]
         out += ["", "</details>"]
-    before, rest = text.split(README_START)
-    return before + "\n".join([*out, "", README_END]) + rest.split(README_END)[1]
+    return between(text, README_START, README_END, out)
 
 
 def outputs() -> dict[Path, str]:
@@ -175,6 +242,9 @@ def outputs() -> dict[Path, str]:
     unknown = set(by_cat) - set(CATEGORIES)
     if unknown:
         sys.exit(f"error: unknown category directories: {', '.join(sorted(unknown))}")
+    names = {s["name"] for skills in by_cat.values() for s in skills}
+    if missing := sorted({n for _, _, pack in PACKS.values() for n in pack} - names):
+        sys.exit(f"error: packs name skills that do not exist: {', '.join(missing)}")
     files = {ROOT / "docs" / "catalog.md": catalog(by_cat)}
     for cat in CATEGORIES:
         files[ROOT / "categories" / f"{cat}.md"] = category_page(cat, by_cat[cat])

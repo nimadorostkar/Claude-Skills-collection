@@ -4,9 +4,149 @@
     "name": "nimadorostkar"
   },
   "metadata": {
-    "description": "Production-grade skills for Claude Code, one plugin per category."
+    "description": "Production-grade skills for Claude Code: a pack for your role, or a plugin per category."
   },
   "plugins": [
+    {
+      "name": "essentials",
+      "description": "Essentials pack — Any developer, in any language. Skills: code-review, debugging, bug-fix-protocol, refactoring, git-workflow, repository-exploration, test-strategy, security-review.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/development/code-review",
+        "./skills/development/debugging",
+        "./skills/development/bug-fix-protocol",
+        "./skills/development/refactoring",
+        "./skills/development/git-workflow",
+        "./skills/development/repository-exploration",
+        "./skills/testing/test-strategy",
+        "./skills/security/security-review"
+      ]
+    },
+    {
+      "name": "web-frontend",
+      "description": "Web frontend pack — TypeScript, React, and Next.js. Skills: typescript, react, nextjs, frontend-architecture, accessibility, web-performance, e2e-playwright, visual-qa.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/languages/typescript",
+        "./skills/frontend/react",
+        "./skills/frontend/nextjs",
+        "./skills/frontend/frontend-architecture",
+        "./skills/frontend/accessibility",
+        "./skills/frontend/web-performance",
+        "./skills/testing/e2e-playwright",
+        "./skills/frontend/visual-qa"
+      ]
+    },
+    {
+      "name": "python-backend",
+      "description": "Python backend pack — APIs in FastAPI or Django, on Postgres. Skills: python, fastapi, django, api-design, authentication, postgres, database-performance, background-jobs, caching.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/languages/python",
+        "./skills/backend/fastapi",
+        "./skills/backend/django",
+        "./skills/backend/api-design",
+        "./skills/backend/authentication",
+        "./skills/data/postgres",
+        "./skills/data/database-performance",
+        "./skills/backend/background-jobs",
+        "./skills/backend/caching"
+      ]
+    },
+    {
+      "name": "node-backend",
+      "description": "Node backend pack — TypeScript services in NestJS, REST or GraphQL. Skills: typescript, nestjs, api-design, graphql, authentication, postgres, database-performance, background-jobs, caching.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/languages/typescript",
+        "./skills/backend/nestjs",
+        "./skills/backend/api-design",
+        "./skills/backend/graphql",
+        "./skills/backend/authentication",
+        "./skills/data/postgres",
+        "./skills/data/database-performance",
+        "./skills/backend/background-jobs",
+        "./skills/backend/caching"
+      ]
+    },
+    {
+      "name": "devops-sre",
+      "description": "DevOps and SRE pack — Containers, Kubernetes, Terraform, and on-call. Skills: containers, kubernetes, terraform, ci-cd, observability, incident-response, site-reliability, network-troubleshooting.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/devops/containers",
+        "./skills/devops/kubernetes",
+        "./skills/devops/terraform",
+        "./skills/devops/ci-cd",
+        "./skills/devops/observability",
+        "./skills/devops/incident-response",
+        "./skills/devops/site-reliability",
+        "./skills/devops/network-troubleshooting"
+      ]
+    },
+    {
+      "name": "ai-engineering",
+      "description": "AI engineering pack — Shipping features built on an LLM. Skills: llm-integration, prompt-engineering, context-engineering, rag, structured-output, llm-evaluation, agent-design, llm-cost-optimization, mcp-server.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/ai/llm-integration",
+        "./skills/ai/prompt-engineering",
+        "./skills/ai/context-engineering",
+        "./skills/ai/rag",
+        "./skills/ai/structured-output",
+        "./skills/ai/llm-evaluation",
+        "./skills/ai/agent-design",
+        "./skills/ai/llm-cost-optimization",
+        "./skills/ai/mcp-server"
+      ]
+    },
+    {
+      "name": "data-engineering",
+      "description": "Data engineering pack — SQL, pandas, Spark, and the charts at the end. Skills: sql, python, pandas, spark, data-modeling, data-quality, postgres, data-visualization.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/languages/sql",
+        "./skills/languages/python",
+        "./skills/data/pandas",
+        "./skills/data/spark",
+        "./skills/data/data-modeling",
+        "./skills/data/data-quality",
+        "./skills/data/postgres",
+        "./skills/data/data-visualization"
+      ]
+    },
+    {
+      "name": "knowledge-work",
+      "description": "Knowledge work pack — Documents, research, and analysis, no code required. Skills: word-documents, spreadsheets, presentations, pdf, data-visualization, deep-research, fact-checking, editing, meeting-notes.",
+      "source": "./",
+      "strict": false,
+      "category": "pack",
+      "skills": [
+        "./skills/documents/word-documents",
+        "./skills/documents/spreadsheets",
+        "./skills/documents/presentations",
+        "./skills/documents/pdf",
+        "./skills/data/data-visualization",
+        "./skills/productivity/deep-research",
+        "./skills/productivity/fact-checking",
+        "./skills/writing/editing",
+        "./skills/productivity/meeting-notes"
+      ]
+    },
     {
       "name": "languages",
       "description": "Languages — Idiomatic, modern practice for each language, with the quality gate that keeps it honest.",
@@ -58,6 +198,7 @@
       "category": "backend",
       "skills": [
         "./skills/backend/api-design",
+        "./skills/backend/authentication",
         "./skills/backend/background-jobs",
         "./skills/backend/caching",
         "./skills/backend/django",
@@ -132,6 +273,7 @@
       "skills": [
         "./skills/data/data-modeling",
         "./skills/data/data-quality",
+        "./skills/data/data-visualization",
         "./skills/data/database-performance",
         "./skills/data/pandas",
         "./skills/data/postgres",
