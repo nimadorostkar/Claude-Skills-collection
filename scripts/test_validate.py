@@ -70,5 +70,35 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(self.errors("Put it in `references/plans.md`."), [])
 
 
+class PacksTest(unittest.TestCase):
+    KNOWN = {"a", "b", "c", "d", "e"}
+    CATS = {"backend": ("Backend", "")}
+
+    def errors(self, packs):
+        return validate.check_packs(self.KNOWN, packs, self.CATS)
+
+    def test_a_correct_pack_passes(self):
+        self.assertEqual(self.errors({"starter": ("S", "", ["a", "b", "c", "d"])}), [])
+
+    def test_each_rule(self):
+        cases = {
+            "do not exist": {"starter": ("S", "", ["a", "b", "c", "zzz"])},
+            "twice": {"starter": ("S", "", ["a", "a", "b", "c"])},
+            "a pack holds": {"starter": ("S", "", ["a", "b"])},
+            "same name as a category": {"backend": ("B", "", ["a", "b", "c", "d"])},
+            "same name as a skill": {"a": ("A", "", ["a", "b", "c", "d"])},
+            "kebab-case": {"Starter_Pack": ("S", "", ["a", "b", "c", "d"])},
+        }
+        for text, packs in cases.items():
+            with self.subTest(text):
+                errors = self.errors(packs)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(text, errors[0])
+
+    def test_the_real_packs_pass(self):
+        known = {p.parent.name for p in validate.SKILLS.glob("*/*/SKILL.md")}
+        self.assertEqual(validate.check_packs(known), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -110,7 +110,8 @@ Below about 60 lines, ask whether the skill is thin enough that it should be a s
 - Every code fence is closed and names its language. An example that contains a fence needs a longer one around it: four backticks outside three.
 - Every `python`, `json`, and `yaml` example parses.
 - In a skill that bundles files, every `scripts/`, `references/`, or `assets/` path the body names exists, and every bundled file is named in the body.
+- Every pack names skills that exist, holds four to ten of them, and has a name that no skill or category uses.
 
-`python scripts/build_index.py` regenerates `docs/catalog.md`, `categories/*.md`, `.claude-plugin/marketplace.json`, the chart and the skill browser in the README from the skills. Never edit those by hand; CI fails if they are stale.
+`python scripts/build_index.py` regenerates `docs/catalog.md`, `categories/*.md`, `.claude-plugin/marketplace.json`, and the chart, pack table, and skill browser in the README from the skills and the pack list. Never edit those by hand; CI fails if they are stale.
 
 Both run in CI, with the tests beside the validator and the bundled scripts. The validator does not check whether the skill is any good — that is what review is for.

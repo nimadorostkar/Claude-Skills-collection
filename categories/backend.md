@@ -2,7 +2,7 @@
 
 APIs, services, messaging, and the frameworks that carry them.
 
-11 skills. Install just this category in Claude Code:
+12 skills. Install just this category in Claude Code:
 
 ```
 /plugin install backend --marketplace nimadorostkar/Claude-Skills-collection
@@ -13,6 +13,7 @@ APIs, services, messaging, and the frameworks that carry them.
 | Skill | Purpose |
 | --- | --- |
 | [API Design](../skills/backend/api-design/SKILL.md) | Designing or reviewing an HTTP API |
+| [Authentication](../skills/backend/authentication/SKILL.md) | Adding login to an application or changing how users sign in |
 | [Background Jobs](../skills/backend/background-jobs/SKILL.md) | Designing asynchronous job processing |
 | [Caching](../skills/backend/caching/SKILL.md) | Adding or debugging a cache |
 | [Django](../skills/backend/django/SKILL.md) | Building Django applications |

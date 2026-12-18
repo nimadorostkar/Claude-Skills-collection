@@ -10,6 +10,14 @@ A skill's guidance is an interface. Changing what a skill tells an agent to do i
 
 ### Added
 
+- **Packs: one install for one kind of work.** Eight plugins that draw skills from any category: `essentials`, `web-frontend`, `python-backend`, `node-backend`, `devops-sre`, `ai-engineering`, `data-engineering`, and `knowledge-work`. Each holds eight or nine skills, where installing the categories they draw from brings up to 31. `scripts/build_index.py` defines them and generates them into the marketplace, the README, and the catalog.
+- **`scripts/install.py`**, an installer with no dependencies. It installs by pack, category, or skill name into Claude Code, the shared `.agents/skills` directory that Codex and others read, GitHub Copilot, or any directory. It copies or symlinks, and `--project` installs into the current repository. `--zip` packages skills for upload to claude.ai. `--uninstall` removes only links into the clone and unchanged copies, and `--dry-run` shows what would happen. `scripts/test_install.py` tests it in CI.
+- **Two skills**, for gaps that no existing skill covered:
+  - `authentication`: sessions or tokens, sign-in with OpenID Connect, passkeys, password reset, and the account-takeover paths through email linking, reset-link poisoning, and user enumeration.
+  - `data-visualization`: choosing the chart for the question, honest axes, accessible color, and the matplotlib, seaborn, and plotly defaults that mislead.
+- **Install instructions for other agents and for claude.ai**: the `npx skills` CLI, the directories each agent reads, and ZIP upload.
+- `scripts/validate.py` checks that every pack names real skills, holds four to ten, and uses a name that no skill or category uses.
+
 - **A new README**, with an animated chart of every skill, in light and dark, and a browser that lists each category's skills with its install line. `scripts/build_index.py` generates both, so they cannot drift.
 - **Bundled scripts, each with tests that run in CI.**
   - `hooks`: `guard_destructive.py` blocks destructive commands, and `format_on_write.py` formats edited files.
@@ -23,6 +31,8 @@ A skill's guidance is an interface. Changing what a skill tells an agent to do i
 
 ### Changed
 
+- The marketplace lists the packs before the categories, and the README leads with them.
+- `secure-coding` 1.1.0: its description points login, session, and sign-in design at the `authentication` skill.
 - **Outdated guidance replaced**, in these skills among others:
   - `angular`: `OnPush` and zoneless are the defaults. `react-native`: FlashList 2 and the new architecture.
   - `pandas`: version 3 copy-on-write. `django`: 6.x constraints. `typescript` and `mcp-server`: Zod 4.
